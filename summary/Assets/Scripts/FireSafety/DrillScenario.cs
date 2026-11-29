@@ -127,7 +127,7 @@ namespace FireSafety
         [Header("正式第 2 阶段")]
         [Tooltip("出口阶段用的灭火器（离安全出口最近的那台，第 2 阶段会移动到门前）")]
         public Extinguisher exitExtinguisher;
-        [Tooltip("场上全部灭火器（三台；第 2 阶段从里面找离出口最近的一台当备用瓶）")]
+        [Tooltip("场上全部灭火器（四台；第 2 阶段从里面找离出口最近的一台当备用瓶）")]
         public Extinguisher[] allExtinguishers = new Extinguisher[0];
 
         [Header("规则")]
@@ -155,11 +155,13 @@ namespace FireSafety
         }
 
         [Header("第 49 轮：独立火情演练（情形 1 / 2）——不依附电气、纸张、茶水间三套情景")]
-        [Tooltip("独立火情用的地板火（原操作演练 BaseFire000，位置在大厅地面）")]
+        [Tooltip("独立火情专用地板火（第53轮起为单独的 CaseFire，不再复用操作演练的 BaseFire000）")]
         public FireSource caseFire;
         public ParticleSystem caseSmoke;
         public SmokeZone caseSmokeZone;
+        [Tooltip("情景 1 专用灭火器（第53轮新增 Extinguisher04，独立于电气/纸张/茶水间三台）")]
         public Extinguisher caseExtinguisher;
+        public Vector3 caseExtinguisherHome;
         public Transform[] caseSpawnPoints = new Transform[0];
         public Transform caseExtinguishPoint;
         [Tooltip("当前是否独立火情演练（StartFormalWithCase 进入）")]
@@ -291,6 +293,7 @@ namespace FireSafety
             if (tutorialExtinguisher != null) tutorialExtinguisher.SetQuizSet(0, true);
 
             // 正式情景的火源一律先收掉，避免操作演练场上同时有两团火
+            HideStandaloneCaseSet();
             foreach (var s in scenarios)
             {
                 if (s == null || s.fire == null) continue;
@@ -421,6 +424,8 @@ namespace FireSafety
             }
             else
             {
+                // 第 53 轮：三套情景不继承独立情形的 CaseFire / 专属烟 / 灭火点位。
+                HideStandaloneCaseSet();
                 int scenarioIndex = forceScenario >= 0 ? forceScenario : PickScenarioIndex();
                 ApplyScenario(scenarioIndex);
             }
@@ -431,6 +436,17 @@ namespace FireSafety
             // 否则它会被一起传送到出生点，正对镜头挡住设备火与烟雾（玩家视角实测）。
             ReleaseHeldExtinguishers();
             TeleportToSpawn(LastSpawnIndex);
+
+            // 第 53 轮：情景 1 的火源已移到大厅北侧废纸桶；出生点仍沿用原独立情形点，
+            // 若继续按出生点朝向，火会落在视野右边缘。进入时直接把朝向转给本情形的火源。
+            if (standaloneCase && caseFire != null && rigRoot != null)
+            {
+                Vector3 face = caseFire.transform.position - rigRoot.position;
+                face.y = 0f;
+                if (face.sqrMagnitude > 0.01f)
+                    rigRoot.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
+                Physics.SyncTransforms();
+            }
 
             // 0) 操作演练的地板火收掉；独立情形演练时它本身就是本轮的起火点，不能收
             if (!standaloneCase && tutorialFire != null)
@@ -572,11 +588,12 @@ namespace FireSafety
 
         /// <summary>
         /// 第 49 轮：把「情形 1 / 2」装成独立演练。
-        /// 关闭三套情景的火与烟，改用大厅地板火 + 独立烟雾 + 独立出生点 + 北墙 01 号灭火器。
-        /// 不设置电源、不需要断电，避免被误读成电气情景。
+        /// 第 53 轮：改用单独的 CaseFire（废纸桶 / 纸箱现场）与情景 1 专用 Extinguisher04，
+        /// 不再复用操作演练的 BaseFire000 和 01 号电气瓶。
         /// </summary>
         public bool ApplyStandaloneCase()
         {
+            // 仅作为旧场景兼容兜底；新场景装配后这两个字段都不应为空，也不应指向三套情景的资产。
             if (caseFire == null) caseFire = tutorialFire;
             if (caseExtinguisher == null) caseExtinguisher = tutorialExtinguisher;
 
@@ -638,8 +655,25 @@ namespace FireSafety
 
             Debug.Log("[Drill] 独立情形演练：不加载任何起火情景，caseFire="
                       + (caseFire != null ? caseFire.transform.position.ToString("F2") : "null")
+                      + "，专用灭火器=" + (caseExtinguisher != null ? caseExtinguisher.name : "null")
                       + "，出生点=" + (caseSpawnPoints != null ? caseSpawnPoints.Length : 0) + " 个");
             return true;
+        }
+
+        /// <summary>
+        /// 第 53 轮：离开独立情形后，把 CaseFire / 专属烟雾 / 灭火点位全部收掉。
+        /// 否则从情景 1 再进入电气/纸张/茶水间时，大厅会多出一团不属于该情景的火。
+        /// </summary>
+        void HideStandaloneCaseSet()
+        {
+            if (caseFire != null)
+            {
+                if (caseFire.IsBurning) caseFire.Extinguish();
+                caseFire.gameObject.SetActive(false);
+            }
+            if (caseSmoke != null) caseSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (caseSmokeZone != null) caseSmokeZone.Clear();
+            if (caseExtinguishPoint != null) caseExtinguishPoint.gameObject.SetActive(false);
         }
 
         void ResetAllAlarmButtons()
@@ -758,6 +792,13 @@ namespace FireSafety
                 if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
                 tutorialExtinguisher.transform.position = tutorialExtinguisherHome;
                 tutorialExtinguisher.transform.rotation = Quaternion.identity;
+            }
+            if (caseExtinguisher != null)
+            {
+                var rb = caseExtinguisher.GetComponent<Rigidbody>();
+                if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+                caseExtinguisher.transform.position = caseExtinguisherHome;
+                caseExtinguisher.transform.rotation = Quaternion.identity;
             }
         }
 

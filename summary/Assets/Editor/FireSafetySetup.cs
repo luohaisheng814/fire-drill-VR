@@ -117,6 +117,7 @@ namespace FireSafety.EditorTools
             SetupExtinguisher("Extinguisher01", rig, leftHand, rightHand);
             SetupExtinguisher("Extinguisher02", rig, leftHand, rightHand);
             SetupExtinguisher("Extinguisher03", rig, leftHand, rightHand);
+            SetupExtinguisher("Extinguisher04", rig, leftHand, rightHand);
 
             // 7. UI 输入
             SetupEventSystem();
@@ -1432,9 +1433,11 @@ namespace FireSafety.EditorTools
             // 放在容易取用、看得见的位置并挂「소화기」标识，前方不得堆物。
             // 本办公室约 13.6×9.8 m，最远点到最近灭火器 7.9 m，按 1:2.5 缩小后≈19.8 m，
             // 正好落在 20 m 上限内；三台分别守住电气区、纸张区、茶水间三个独立隔间。
+            // 第 53 轮：大厅情景 1 独立火情再加 1 台 04 号专用瓶，位于北墙中段、废纸桶火源北侧 3.4 m。
             Vector3 ext01Pos = new Vector3(-4.85f, 0.75f, 3.42f);    // 电气：北墙西段（顶沿≤1.5 m）
             Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -1.15f);   // 纸张：西墙柜旁净空（避开柜门与办公椅，距火源 3.47 米）
             Vector3 ext03Pos = new Vector3(6.75f, 0.75f, -3.87f);    // 茶水间：东墙南端（桌凳与南墙之间的净空）
+            Vector3 ext04Pos = new Vector3(-1.62f, 0.75f, 3.42f);    // 情景 1：大厅北墙中段，独立于 01/02/03
 
             // ---------------- 出生点：每套情景 3 个候选（随机取一个，尽量避开上一次） ----------------
             var spawnRoot = GameObject.Find("DrillSpawnPoints");
@@ -1697,11 +1700,15 @@ namespace FireSafety.EditorTools
             var ext01 = GameObject.Find("Extinguisher01");
             var ext02 = GameObject.Find("Extinguisher02");
             var ext03 = GameObject.Find("Extinguisher03");
-            // 三台全部竖挂：dropToFloor=false 保持瓶底离地 0.30 米，并关掉刚体重力防止掉地
-            foreach (var ext in new[] { ext01, ext02, ext03 })
+            var ext04 = GameObject.Find("Extinguisher04");
+            // 四台全部竖挂：dropToFloor=false 保持瓶底离地 0.30 米，并关掉刚体重力防止掉地
+            foreach (var ext in new[] { ext01, ext02, ext03, ext04 })
             {
                 if (ext == null) continue;
-                var extPos = ext == ext01 ? ext01Pos : ext == ext02 ? ext02Pos : ext03Pos;
+                var extPos = ext == ext01 ? ext01Pos
+                    : ext == ext02 ? ext02Pos
+                    : ext == ext03 ? ext03Pos
+                    : ext04Pos;
                 PlaceExtinguisher(ext.transform, extPos, false);
                 var rb = ext.GetComponent<Rigidbody>();
                 if (rb == null) rb = ext.GetComponentInChildren<Rigidbody>();
@@ -1718,6 +1725,7 @@ namespace FireSafety.EditorTools
             SetupExtinguisherWallBracket(ext01Pos, Vector3.forward, "Extinguisher01_Bracket");
             SetupExtinguisherWallBracket(ext02Pos, Vector3.left, "Extinguisher02_Bracket");
             SetupExtinguisherWallBracket(ext03Pos, Vector3.right, "Extinguisher03_Bracket");
+            SetupExtinguisherWallBracket(ext04Pos, Vector3.forward, "Extinguisher04_Bracket");
 
             float d12 = Vector3.Distance(new Vector3(ext01Pos.x, 0f, ext01Pos.z), new Vector3(ext02Pos.x, 0f, ext02Pos.z));
             float d23 = Vector3.Distance(new Vector3(ext02Pos.x, 0f, ext02Pos.z), new Vector3(ext03Pos.x, 0f, ext03Pos.z));
@@ -1725,11 +1733,14 @@ namespace FireSafety.EditorTools
                 new Vector3(ext02Pos.x, 0f, ext02Pos.z));
             float dPantry = Vector3.Distance(new Vector3(pantryFirePos.x, 0f, pantryFirePos.z),
                 new Vector3(ext03Pos.x, 0f, ext03Pos.z));
+            float dCase = Vector3.Distance(new Vector3(-1.79f, 0f, 0.29f), new Vector3(ext04Pos.x, 0f, ext04Pos.z));
             Debug.Log("[Setup] ✔ 韩国 NFTC 101 灭火器布置：01" + ext01Pos.ToString("F2") + "（北墙西段）/ 02" + ext02Pos.ToString("F2")
-                      + "（西墙中段）/ 03" + ext03Pos.ToString("F2") + "（茶水间东墙南端墙角）"
+                      + "（西墙中段）/ 03" + ext03Pos.ToString("F2") + "（茶水间东墙南端墙角）/ 04"
+                      + ext04Pos.ToString("F2") + "（大厅北墙中段 · 情景 1 专用）"
                       + "；01↔02=" + d12.ToString("F2") + " 米，02↔03=" + d23.ToString("F2") + " 米"
                       + "；纸张火→02=" + dPaper.ToString("F2") + " 米，茶水间火→03=" + dPantry.ToString("F2")
-                      + " 米；瓶体取用高度 0.75 m（≤1.5 m），每台挂「소화기」标识并留 0.3 m 净空"
+                      + " 米，情景1火→04=" + dCase.ToString("F2") + " 米"
+                      + "；瓶体取用高度 0.75 m（≤1.5 m），每台挂「소화기」标识并留 0.3 m 净空"
                       + "（危险半径 1.55 米，取瓶站位留余量）");
 
             // ---------------- 操作演练用的原地板火 ----------------
@@ -1764,8 +1775,17 @@ namespace FireSafety.EditorTools
             }
 
             // ---------------- 第 49 轮：独立情形 1/2 的烟雾 + 出生点 + 灭火点位 ----------------
-            // 与电气 / 纸张 / 茶水间三套情景完全分开：固定用大厅地板火，不再随机挑起火点。
-            var caseFirePos = new Vector3(-1.79f, 0.6f, 0.29f);
+            // 第 53 轮：独立情形不再复用操作演练的 BaseFire000，而是克隆出自己的 CaseFire，
+            // 起火物是「大厅走廊的废纸桶 + 散落打印纸 + 纸箱」，与电气柜、办公桌纸张、茶水间小家电都不同。
+            var caseFirePos = new Vector3(-1.79f, 0.02f, 0.29f);
+            var caseFireSource = EnsureScenarioFire("CaseFire", caseFirePos, template, 0.78f,
+                "情景 1 独立火情：废纸桶 / 纸箱 A 类火，用情景 1 专用 ABC 干粉灭火器");
+            if (caseFireSource == null) caseFireSource = baseFire;
+            if (caseFireSource != null)
+            {
+                SetupCaseFireStory(caseFireSource.transform, caseFirePos);
+                caseFireSource.gameObject.SetActive(false);
+            }
             var caseSmokeGo = GameObject.Find("CaseSmoke");
             if (caseSmokeGo == null) caseSmokeGo = new GameObject("CaseSmoke");
             caseSmokeGo.transform.position = new Vector3(caseFirePos.x, 1.45f, caseFirePos.z);
@@ -1800,7 +1820,7 @@ namespace FireSafety.EditorTools
             var caseS1 = EnsureSpawn(caseSpawnGroup, "CaseSpawn02", new Vector3(2.80f, 0f, 2.50f), caseLook);
             var caseS2 = EnsureSpawn(caseSpawnGroup, "CaseSpawn03", new Vector3(3.30f, 0f, 3.00f), caseLook);
             var casePoint = EnsureExtinguishPoint("ExtinguishPoint_Case",
-                new Vector3(caseFirePos.x, 0.02f, caseFirePos.z - 1.95f), baseFire);
+                new Vector3(caseFirePos.x, 0.02f, caseFirePos.z - 1.95f), caseFireSource);
 
             // ---------------- 总控 DrillScenario ----------------
             var scGo = GameObject.Find("DrillScenario");
@@ -1825,17 +1845,19 @@ namespace FireSafety.EditorTools
             sc.rigRoot = rig != null ? rig.transform : null;
 
             // 第 49 轮：独立情形 1/2 的专用配置（不进入 scenarios 数组）
-            sc.caseFire = baseFire;
+            sc.caseFire = caseFireSource;
             sc.caseSmoke = caseSmokePs;
             sc.caseSmokeZone = caseZone;
-            sc.caseExtinguisher = ext01 != null ? ext01.GetComponent<Extinguisher>() : null;
+            sc.caseExtinguisher = ext04 != null ? ext04.GetComponent<Extinguisher>() : null;
+            sc.caseExtinguisherHome = ext04Pos;
             sc.caseSpawnPoints = new[] { caseS0, caseS1, caseS2 };
             sc.caseExtinguishPoint = casePoint;
 
             var e1 = ext01 != null ? ext01.GetComponent<Extinguisher>() : null;
             var e2 = ext02 != null ? ext02.GetComponent<Extinguisher>() : null;
             var e3 = ext03 != null ? ext03.GetComponent<Extinguisher>() : null;
-            sc.allExtinguishers = new[] { e1, e2, e3 };
+            var e4 = ext04 != null ? ext04.GetComponent<Extinguisher>() : null;
+            sc.allExtinguishers = new[] { e1, e2, e3, e4 };
 
             // ---------------- 三套情景：起火点 / 灭火器 / 题库组 / 出生点 ----------------
             sc.scenarios = new[]
@@ -2003,6 +2025,95 @@ namespace FireSafety.EditorTools
             if (go.GetComponent<FireHealthBar>() == null) go.AddComponent<FireHealthBar>();
             Debug.Log("[Setup] ✔ 情景火源 " + name + " @ " + pos.ToString("F2") + "（scale×" + scale + "，含血量条）");
             return fire;
+        }
+
+        /// <summary>
+        /// 第 53 轮：情景 1 的独立起火现场——废纸桶 + 散落打印纸 + 纸箱。
+        /// 与电气柜（设备）、办公桌纸张堆、茶水间小家电/油火都不同，这是一处大厅走廊里的 A 类固体火。
+        /// 装饰件全部挂在 CaseFire 下面，CaseFire 一关就一起收掉。
+        /// </summary>
+        static void SetupCaseFireStory(Transform caseFire, Vector3 worldPos)
+        {
+            if (caseFire == null) return;
+            Transform story = caseFire.Find("Story");
+            if (story == null)
+            {
+                var go = new GameObject("Story");
+                story = go.transform;
+                story.SetParent(caseFire, false);
+                story.localPosition = Vector3.zero;
+                story.localRotation = Quaternion.identity;
+                story.localScale = Vector3.one;
+            }
+
+            var metal = EnsureSetupMaterial("Assets/Materials/CaseBinMetalMat.mat",
+                new Color(0.15f, 0.16f, 0.18f), 0.22f);
+            var paper = EnsureSetupMaterial("Assets/Materials/CasePaperMat.mat",
+                new Color(0.86f, 0.82f, 0.70f), 0.02f);
+            var charMat = EnsureSetupMaterial("Assets/Materials/CaseCharMat.mat",
+                new Color(0.08f, 0.07f, 0.06f), 0.02f);
+            var cardboard = EnsureSetupMaterial("Assets/Materials/CaseCardboardMat.mat",
+                new Color(0.50f, 0.30f, 0.14f), 0.03f);
+
+            // 废纸桶（主要起火物）：圆柱桶身，瓶口高度约 0.46 m。
+            Transform bin = story.Find("WasteBin");
+            if (bin == null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                go.name = "WasteBin";
+                bin = go.transform;
+                bin.SetParent(story, false);
+                var c = go.GetComponent<Collider>();
+                if (c != null) UnityEngine.Object.DestroyImmediate(c);
+            }
+            bin.localPosition = new Vector3(0f, 0.30f, 0f);
+            bin.localRotation = Quaternion.Euler(0f, 24f, 0f);
+            bin.localScale = new Vector3(0.58f, 0.30f, 0.58f);
+            var binMr = bin.GetComponent<MeshRenderer>();
+            if (binMr != null) { binMr.sharedMaterial = metal; binMr.shadowCastingMode = ShadowCastingMode.On; }
+
+            // 桶口一圈焦黑沿，读起来像「烧穿的废纸桶」而不是凭空一团火。
+            Boxing(story, "BinRim", new Vector3(0f, 0.605f, 0f), new Vector3(0.66f, 0.025f, 0.66f), charMat, false);
+
+            // 纸箱：火源东侧，半开、被引燃。
+            Boxing(story, "CardboardBox", new Vector3(-0.62f, 0.19f, 0.46f),
+                new Vector3(0.52f, 0.38f, 0.44f), cardboard, false);
+            Boxing(story, "CardboardFlap", new Vector3(-0.62f, 0.39f, 0.68f),
+                new Vector3(0.48f, 0.03f, 0.30f), cardboard, false);
+
+            // 散落打印纸：靠火源一圈，部分已焦黑。
+            Vector3[] paperPos =
+            {
+                new Vector3(0.44f, 0.012f, 0.20f), new Vector3(0.30f, 0.010f, -0.38f),
+                new Vector3(-0.44f, 0.011f, 0.14f), new Vector3(-0.28f, 0.010f, -0.46f),
+                new Vector3(0.10f, 0.012f, 0.58f), new Vector3(-0.54f, 0.010f, -0.22f)
+            };
+            for (int i = 0; i < paperPos.Length; i++)
+            {
+                Boxing(story, "CasePaper" + i, paperPos[i],
+                    new Vector3(0.30f, 0.006f, 0.22f), i % 3 == 0 ? charMat : paper, false);
+                story.Find("CasePaper" + i).localRotation = Quaternion.Euler(0f, 12f + i * 27f, 0f);
+            }
+
+            // 地面焦痕：不规则的扁平圆盘，强化「这是独立起火点」。
+            Transform scorch = story.Find("Scorch");
+            if (scorch == null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                go.name = "Scorch";
+                scorch = go.transform;
+                scorch.SetParent(story, false);
+                var c = go.GetComponent<Collider>();
+                if (c != null) UnityEngine.Object.DestroyImmediate(c);
+            }
+            scorch.localPosition = new Vector3(0f, 0.008f, 0.05f);
+            scorch.localRotation = Quaternion.identity;
+            scorch.localScale = new Vector3(1.15f, 0.004f, 0.95f);
+            var sm = scorch.GetComponent<MeshRenderer>();
+            if (sm != null) sm.sharedMaterial = charMat;
+
+            Debug.Log("[Setup] ✔ 情景 1 独立火场：废纸桶 + 纸箱 + 6 张散落打印纸 @ "
+                      + worldPos.ToString("F2") + "（与电气/纸张/茶水间三套情景分开）");
         }
 
         /// <summary>情景起火点的冒烟粒子（开始演练即播放）。</summary>
@@ -3096,13 +3207,39 @@ namespace FireSafety.EditorTools
         // 6. 灭火器装配
         // ================================================================
 
+        /// <summary>第 53 轮：给 Primitive 兜底生成的 Extinguisher04 套稳定的红色瓶身材质。</summary>
+        static void EnsureExtinguisher04BodyMaterial(GameObject root)
+        {
+            if (root == null || !root.name.Contains("04")) return;
+            var renderer = root.GetComponent<Renderer>();
+            if (renderer == null) return;
+
+            const string path = "Assets/Materials/Extinguisher04_Red.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+                if (shader == null) shader = Shader.Find("Standard");
+                if (shader == null) shader = Shader.Find("Unlit/Color");
+                mat = new Material(shader);
+                mat.color = new Color(0.72f, 0.06f, 0.06f, 1f);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", mat.color);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.15f);
+                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.45f);
+                AssetDatabase.CreateAsset(mat, path);
+                AssetDatabase.SaveAssets();
+            }
+            renderer.sharedMaterial = mat;
+            EditorUtility.SetDirty(root);
+        }
+
         static void SetupExtinguisher(string objName, XROrigin rig, Transform leftHand, Transform rightHand)
         {
             var root = GameObject.Find(objName);
-            if (root == null && !objName.EndsWith("03"))
+            if (root == null && objName == "Extinguisher01")
             {
-                // 场景里可能以其他名字存在（如 Fire Extinguisher），按名字兜底
-                // 03 是新增的第三台，必须精确命中，不能让兜底逻辑错抓 Extinguisher01
+                // 只有 01 允许按名字兜底（旧场景可能叫 Fire Extinguisher）；
+                // 02/03/04 必须精确命中，否则新增的 04 会错抓 01，导致「两台共用一瓶」。
                 root = FindObjectByNameContains("Extinguisher");
             }
             if (root == null)
@@ -3117,12 +3254,18 @@ namespace FireSafety.EditorTools
                     if (mat != null) { mat.color = new Color(0.85f, 0.15f, 0.15f); root.GetComponent<Renderer>().sharedMaterial = mat; }
                 }
                 root.name = objName;
-                root.transform.position = objName.EndsWith("3")
-                    ? new Vector3(3.70f, 0.5f, 1.60f)
-                    : objName.EndsWith("2")
-                        ? new Vector3(3.2f, 0.5f, 0.5f)
-                        : new Vector3(1.8f, 0.5f, 1.8f);
+                root.transform.position = objName.Contains("04")
+                    ? new Vector3(-1.62f, 0.75f, 3.42f)
+                    : objName.EndsWith("03")
+                        ? new Vector3(3.70f, 0.5f, 1.60f)
+                        : objName.EndsWith("02")
+                            ? new Vector3(3.2f, 0.5f, 0.5f)
+                            : new Vector3(1.8f, 0.5f, 1.8f);
             }
+
+            // 04 是第 53 轮新建的瓶，若 FBX 缺失会走 Primitive 兜底；兜底材质的 Shader.Find
+            // 在部分机器上拿不到 URP Lit，瓶体会变成默认白模。这里统一套一张红色材质资产。
+            EnsureExtinguisher04BodyMaterial(root);
 
             // 刚体 + 碰撞体
             var rb = root.GetComponent<Rigidbody>();
@@ -3191,11 +3334,13 @@ namespace FireSafety.EditorTools
 
             // 常识问答面板（挂在灭火器根上；第 44 轮取消答题环节 → 组件保留但不启用）
             var quiz = root.GetComponent<ExtinguisherQuizPanel>() ?? root.AddComponent<ExtinguisherQuizPanel>();
-            // 三台灭火器各 5 题，共 30 道（六组）且互不重复，按「情景」绑定题库组：
+            // 第 53 轮：四台灭火器各 5 题，前三台守三套情景；04 是情景 1 独立火情的专用瓶。
             // Extinguisher01 → C 组（2）电气设备起火·先断电（同时兼任操作演练的取瓶，运行时切 A 组）
             // Extinguisher02 → E 组（4）纸张 / 固体可燃物起火
             // Extinguisher03 → F 组（5）茶水间小家电 / 油类起火（第 2 阶段再切 D 组疏散）
-            quiz.questionSetIndex = root.name.Contains("03") ? 5 : (root.name.Contains("02") ? 4 : 2);
+            // Extinguisher04 → A 组（0）通用初期灭火 / 情景 1 独立火情
+            quiz.questionSetIndex = root.name.Contains("04") ? 0
+                : root.name.Contains("03") ? 5 : (root.name.Contains("02") ? 4 : 2);
             quiz.ResetToDefaultQuestions();                 // 只刷本组 5 题，A/B/C 三选项
             quiz.timePerQuestion = 10f;                     // 每题 10 秒
             quiz.advanceDelay = 5f;                         // 第 50 轮：答完停留 5 秒可读讲解
@@ -3243,12 +3388,15 @@ namespace FireSafety.EditorTools
         /// </summary>
         static void SetupExtinguisherKind(GameObject root, Extinguisher ext)
         {
-            ExtinguisherKind kind = root.name.Contains("03")
-                ? ExtinguisherKind.WetChemical
-                : root.name.Contains("02") ? ExtinguisherKind.PowderABC : ExtinguisherKind.CO2;
+            // 第 53 轮：04 是情景 1 独立火情的 ABC 干粉瓶，不能被默认成 CO₂。
+            ExtinguisherKind kind = root.name.Contains("04")
+                ? ExtinguisherKind.PowderABC
+                : root.name.Contains("03")
+                    ? ExtinguisherKind.WetChemical
+                    : root.name.Contains("02") ? ExtinguisherKind.PowderABC : ExtinguisherKind.CO2;
 
             ext.kind = kind;
-            ext.sprayLoopClip = null;          // 运行期按类型合成喷射音（三瓶声音不同）
+            ext.sprayLoopClip = null;          // 运行期按类型合成喷射音（四瓶声音不同）
 
             // 喷射组件也同步写好类型与整套参数，存档即一致（运行期 Awake 还会再 ApplyKind 一次）
             var spray = root.GetComponentInChildren<ExtinguisherSpray>(true);

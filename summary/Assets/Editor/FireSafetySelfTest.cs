@@ -75,6 +75,8 @@ namespace FireSafety.EditorTools
             TestRound50Changes();
             Debug.Log("[TEST] >> 第51轮 韩国灭火器标准 / 情形2出生点 / 双逃生路线");
             TestRound51Changes();
+            Debug.Log("[TEST] >> 第53轮 情景1独立火源 / 专用灭火器 / 两题身份任务确认");
+            TestRound53Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -1680,7 +1682,7 @@ namespace FireSafety.EditorTools
                 UnityEditor.SceneManagement.OpenSceneMode.Single);
 
             var exts = UnityEngine.Object.FindObjectsByType<Extinguisher>(FindObjectsSortMode.None);
-            Check("场景：找到 3 台灭火器（01 演练 / 02 设备火 / 03 出口火，实际 " + exts.Length + "）", exts.Length == 3);
+            Check("场景：找到 4 台灭火器（01 演练 / 02 设备火 / 03 出口火 / 04 情景 1 专用，实际 " + exts.Length + "）", exts.Length == 4);
 
             // 场景里不允许残留「Missing (Mono Script)」组件
             int missing = 0;
@@ -1742,11 +1744,12 @@ namespace FireSafety.EditorTools
                     Check("场景 " + n + "：问答面板略低于视线 -0.05 米",
                         Mathf.Approximately(e.quizPanel.verticalOffset, -0.05f));
                     Check("场景 " + n + "：问答面板会跟随玩家回到正前方", e.quizPanel.followCamera);
-                    int expectSet = n.Contains("03") ? 5 : (n.Contains("02") ? 4 : 2);
-                    Check("场景 " + n + "：题库组下标正确（01=C 电气 / 02=E 纸张 / 03=F 小家电）",
+                    int expectSet = n.Contains("04") ? 0 : n.Contains("03") ? 5 : (n.Contains("02") ? 4 : 2);
+                    Check("场景 " + n + "：题库组下标正确（01=C 电气 / 02=E 纸张 / 03=F 小家电 / 04=A 通用）",
                         e.quizPanel.questionSetIndex == expectSet);
                     string q0 = e.quizPanel.questions[0].question;
-                    bool q0Ok = expectSet == 2 ? q0.Contains("冒烟起火")
+                    bool q0Ok = expectSet == 0 ? (q0.Contains("干粉") || q0.Contains("初起火灾"))
+                              : expectSet == 2 ? q0.Contains("冒烟起火")
                               : expectSet == 4 ? q0.Contains("纸张")
                               : q0.Contains("微波炉");
                     Check("场景 " + n + "：本组件库为该组 5 题",
@@ -1835,13 +1838,13 @@ namespace FireSafety.EditorTools
                 }
             }
 
-            // 三台灭火器题库合计 15 题（各组 5 题），且彼此不重复
+            // 四台灭火器题库合计 20 题（各组 5 题），且彼此不重复
             {
                 var union = new HashSet<string>();
                 foreach (var e in exts)
                     if (e.quizPanel != null)
                         foreach (var q in e.quizPanel.questions) union.Add(q.question);
-                Check("场景：三台灭火器合计 15 道互不重复的题（实际 " + union.Count + "）", union.Count == 15);
+                Check("场景：四台灭火器合计 20 道互不重复的题（实际 " + union.Count + "）", union.Count == 20);
 
                 var pool = ExtinguisherQuizPanel.BuildAllQuestions();
                 var poolUnion = new HashSet<string>();
@@ -2170,8 +2173,8 @@ namespace FireSafety.EditorTools
                 Check("场景：桌面输入 handAnchor 已引用", input.handAnchor != null);
                 Check("场景：桌面输入 cameraTransform 已引用", input.cameraTransform != null);
                 Check("场景：手持距离改为 0.7 米（不再贴脸）", input.handOffset.z > 0.6f && input.handOffset.z < 0.8f);
-                Check("场景：桌面输入覆盖 3 台灭火器",
-                    input.extinguishers != null && input.extinguishers.Length == 3);
+                Check("场景：桌面输入覆盖 4 台灭火器",
+                    input.extinguishers != null && input.extinguishers.Length == 4);
             }
 
             // ---- 在真实场景对象上跑一遍鼠标链路（只改内存，不保存场景）----
@@ -2385,8 +2388,8 @@ namespace FireSafety.EditorTools
                 Check("第49轮：末页按钮是「返回演练面板」", ob.lastLabel == "返回演练面板");
             }
 
-            // 3) 三台灭火器全部竖挂于墙上
-            var exts = new[] { "Extinguisher01", "Extinguisher02", "Extinguisher03" };
+            // 3) 四台灭火器全部竖挂于墙上
+            var exts = new[] { "Extinguisher01", "Extinguisher02", "Extinguisher03", "Extinguisher04" };
             foreach (var n in exts)
             {
                 var go = GameObject.Find(n);
@@ -2507,8 +2510,8 @@ namespace FireSafety.EditorTools
         // ------------------------------------------------------------
         static void TestRound51Changes()
         {
-            // 1) 三台灭火器都按韩国标准抬高到 1.5 m 以内，并挂「소화기」标识
-            var exts = new[] { "Extinguisher01", "Extinguisher02", "Extinguisher03" };
+            // 1) 四台灭火器都按韩国标准抬高到 1.5 m 以内，并挂「소화기」标识
+            var exts = new[] { "Extinguisher01", "Extinguisher02", "Extinguisher03", "Extinguisher04" };
             foreach (var n in exts)
             {
                 var go = GameObject.Find(n);
@@ -2626,6 +2629,106 @@ namespace FireSafety.EditorTools
             }
         }
 
+        // ------------------------------------------------------------
+        // 第53轮：情景1 独立火源 / 专用灭火器 / 两题身份任务确认
+        // ------------------------------------------------------------
+        static void TestRound53Changes()
+        {
+            var sc = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
+            Check("第53轮：场景里有 DrillScenario", sc != null);
+            if (sc == null) return;
+
+            // 1) 独立火源与三套情景彻底分开
+            Check("第53轮：情景1 有独立 CaseFire（不是操作演练 BaseFire000）",
+                sc.caseFire != null && sc.caseFire.name == "CaseFire" && sc.caseFire != sc.tutorialFire);
+            Check("第53轮：CaseFire 现场是废纸桶/纸箱/散落纸，不是电气柜",
+                sc.caseFire != null
+                && sc.caseFire.transform.Find("Story/WasteBin") != null
+                && sc.caseFire.transform.Find("Story/CardboardBox") != null
+                && sc.caseFire.transform.Find("Story/CasePaper0") != null
+                && sc.caseFire.transform.Find("Story/Scorch") != null);
+            Check("第53轮：CaseFire 在场景中默认收起（进电气/纸张/茶水间不会残留）",
+                sc.caseFire != null && !sc.caseFire.gameObject.activeSelf);
+
+            // 2) 专用灭火器 04
+            var e04 = sc.caseExtinguisher;
+            Check("第53轮：情景1 使用专用 Extinguisher04（不是 01/02/03）",
+                e04 != null && e04.name == "Extinguisher04"
+                && e04 != sc.tutorialExtinguisher
+                && sc.scenarios != null && e04 != sc.scenarios[0].extinguisher
+                && e04 != sc.scenarios[1].extinguisher && e04 != sc.scenarios[2].extinguisher);
+            Check("第53轮：场景四台灭火器齐全且包含 04",
+                sc.allExtinguishers != null && sc.allExtinguishers.Length == 4
+                && sc.allExtinguishers[0] != null && sc.allExtinguishers[1] != null
+                && sc.allExtinguishers[2] != null && sc.allExtinguishers[3] != null);
+            if (e04 != null && sc.caseFire != null && sc.tutorialExtinguisher != null)
+            {
+                float d04 = Vector3.Distance(
+                    new Vector3(e04.transform.position.x, 0f, e04.transform.position.z),
+                    new Vector3(sc.caseFire.transform.position.x, 0f, sc.caseFire.transform.position.z));
+                float d01 = Vector3.Distance(
+                    new Vector3(sc.tutorialExtinguisher.transform.position.x, 0f, sc.tutorialExtinguisher.transform.position.z),
+                    new Vector3(sc.caseFire.transform.position.x, 0f, sc.caseFire.transform.position.z));
+                Check("第53轮：04 到情景1 火源比 01 更近（" + d04.ToString("F2") + " < " + d01.ToString("F2") + "）",
+                    d04 < d01 && d04 >= 3.0f && d04 <= 3.8f);
+
+                var rend = e04.GetComponentInChildren<Renderer>();
+                float top = rend != null ? rend.bounds.max.y : 0f;
+                Check("第53轮：04 顶部 ≤ 1.5 m（NFTC 101 可取高度）", top > 0.9f && top <= 1.5f,
+                    "top=" + top.ToString("F2"));
+                Check("第53轮：04 挂高与配置 home 一致", Vector3.Distance(e04.transform.position, sc.caseExtinguisherHome) < 0.1f,
+                    "pos=" + e04.transform.position.ToString("F2") + " home=" + sc.caseExtinguisherHome.ToString("F2"));
+                Check("第53轮：04 与 01/02/03 间距均 ≥2 m",
+                    Flat(e04.transform.position, sc.tutorialExtinguisher.transform.position) >= 2f
+                    && Flat(e04.transform.position, sc.scenarios[1].extinguisher.transform.position) >= 2f
+                    && Flat(e04.transform.position, sc.scenarios[2].extinguisher.transform.position) >= 2f);
+                Check("第53轮：04 是 ABC 干粉（废纸桶 A 类火）",
+                    e04.kind == ExtinguisherKind.PowderABC, "kind=" + e04.kind);
+                Check("第53轮：04 挂墙板 + 「소화기」红牌",
+                    GameObject.Find("Extinguisher04_Bracket") != null
+                    && GameObject.Find("Extinguisher04_Sign") != null);
+                Check("第53轮：04 有稳定的红色瓶身材质（不是白模）",
+                    rend != null && rend.sharedMaterial != null
+                    && rend.sharedMaterial.name.Contains("Extinguisher04_Red"));
+                Check("第53轮：04 题库组是 A 组（通用初期灭火）",
+                    e04.quizPanel != null && e04.quizPanel.questionSetIndex == 0);
+            }
+
+            // 3) 两题身份任务确认（不依赖场景里的面板实例）
+            var emp = PreTrainingBanks.CaseBriefing(DrillScenario.OperationCase.Incipient,
+                DrillFlowDirector.DrillRole.Employee);
+            var lead = PreTrainingBanks.CaseBriefing(DrillScenario.OperationCase.Incipient,
+                DrillFlowDirector.DrillRole.ResponseLead);
+            Check("第53轮：情景1 事前确认恰好 2 题（普通员工 / 负责人各一套）",
+                emp != null && emp.Count == 2 && lead != null && lead.Count == 2);
+            if (emp != null && emp.Count == 2 && lead != null && lead.Count == 2)
+            {
+                Check("第53轮：第1题同时讲普通员工与初期应对负责人分工",
+                    emp[0].qCn.Contains("普通员工") && emp[0].qCn.Contains("初期应对负责人"));
+                Check("第53轮：第1题正确项是「员工疏散 / 负责人判断四项」",
+                    emp[0].correctIndex == 0 && emp[0].optionsCn.Length == 3
+                    && emp[0].optionsCn[0].Contains("普通员工") && emp[0].optionsCn[0].Contains("负责人"));
+                Check("第53轮：第2题按普通员工身份给出任务顺序",
+                    emp[1].qCn.Contains("普通员工") && emp[1].correctIndex == 0
+                    && emp[1].optionsCn[0].Contains("报警") && emp[1].optionsCn[0].Contains("东侧安全出口"));
+                Check("第53轮：第2题按负责人身份给出任务顺序",
+                    lead[1].qCn.Contains("初期应对负责人") && lead[1].correctIndex == 0
+                    && lead[1].optionsCn[0].Contains("四项") && lead[1].optionsCn[0].Contains("专用"));
+                Check("第53轮：两题都不设通过门槛（各自 3 选项且正确项固定）",
+                    emp[0].optionsCn.Length == 3 && lead[0].optionsCn.Length == 3);
+            }
+
+            // 4) 操作教学第 6 页已改为四台
+            var ob = UnityEngine.Object.FindFirstObjectByType<OnboardingScreen>();
+            if (ob != null && ob.pages != null && ob.pages.Length > 5)
+                Check("第53轮：操作教学第6页写明四台灭火器 + 情景1 专用",
+                    ob.pages[5].Contains("共 4 台") && ob.pages[5].Contains("情景 1 专用"));
+        }
+
+        static float Flat(Vector3 a, Vector3 b)
+        {
+            return Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
+        }
 
         static void CheckFireCluster(string fireName, int minFlames, int minSmokes)
         {
@@ -2845,13 +2948,14 @@ namespace FireSafety.EditorTools
             var l3 = ExtinguisherSfx.SprayLoop(ExtinguisherKind.WetChemical);
             Check("第28轮：三种喷射音是三个不同 clip", l1 != l2 && l2 != l3 && l1 != l3);
 
-            // ---- 3. 场景三瓶：01→CO₂、02→干粉、03→水基，且都挂了类型标签 ----
+            // ---- 3. 场景四瓶：01→CO₂、02→干粉、03→水基、04→情景 1 干粉，且都挂了类型标签 ----
             var exts = UnityEngine.Object.FindObjectsByType<Extinguisher>(FindObjectsSortMode.None);
             var expect = new Dictionary<string, ExtinguisherKind>
             {
                 { "Extinguisher01", ExtinguisherKind.CO2 },
                 { "Extinguisher02", ExtinguisherKind.PowderABC },
-                { "Extinguisher03", ExtinguisherKind.WetChemical }
+                { "Extinguisher03", ExtinguisherKind.WetChemical },
+                { "Extinguisher04", ExtinguisherKind.PowderABC }
             };
             foreach (var e in exts)
             {

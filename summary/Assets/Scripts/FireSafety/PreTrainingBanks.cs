@@ -83,6 +83,109 @@ namespace FireSafety
             return list;
         }
 
+        // ---------------- 第 53 轮：情景 1 独立火情的「两题身份任务确认」 ----------------
+        // 用户要求：情景 1 的事前教育先说明普通员工 / 初期应对负责人各自该做什么，
+        // 再用两个简单问答把「我这次是谁、我接下来先做什么」确认清楚。
+        // 这 2 题是独立火情的专属教育，不混入电气 / 纸张 / 茶水间的 5 题题库。
+
+        /// <summary>情景 1 的两题：第 1 题讲两种身份的分工，第 2 题按本次身份确认任务顺序。</summary>
+        public static List<PreTrainingQuiz.Question> CaseBriefing(DrillScenario.OperationCase opCase,
+                                                                  DrillFlowDirector.DrillRole role)
+        {
+            var list = new List<PreTrainingQuiz.Question>();
+            bool lead = role == DrillFlowDirector.DrillRole.ResponseLead;
+
+            // Q1：先把「普通员工」和「初期应对负责人」的差别讲清楚。
+            list.Add(Q(
+                "情景 1（独立火情 · 火势初起）中，普通员工与初期应对负责人的分工是？",
+                "In Case 1 (standalone incipient fire), how do a general employee and an initial-response lead divide the work?",
+                "상황 1(독립 화재·초기 단계)에서 일반 직원과 초기 대응 책임자의 역할 분담은?",
+                new[]
+                {
+                    "普通员工：报警后立即疏散，不灭火\n负责人：先报警、判断四项，满足才可灭火",
+                    "两种身份都应先拿灭火器灭火，灭不掉再报警",
+                    "两种身份都只等消防队，不必按报警按钮"
+                },
+                new[]
+                {
+                    "Employee: alarm and evacuate immediately, no attack\nLead: alarm first, check the four conditions, attack only if all met",
+                    "Both roles should grab an extinguisher first and alarm only if it fails",
+                    "Both roles just wait for the fire service; no need to press the alarm"
+                },
+                new[]
+                {
+                    "일반 직원: 경보 후 즉시 대피, 소화 시도 금지\n책임자: 먼저 경보, 네 조건 확인 후 모두 충족할 때만 소화",
+                    "두 역할 모두 소화기를 먼저 들고, 실패하면 경보",
+                    "두 역할 모두 소방대를 기다리며 경보를 누르지 않음"
+                },
+                0,
+                "情景 1 不是电气 / 纸张 / 茶水间的任何一套。普通员工没有初期灭火权限；只有被指定的初期应对负责人，且火小、器材对路、视野清楚、退路安全四项同时满足，才可尝试初期灭火。",
+                "Case 1 is independent of the electrical, paper and pantry scenarios. General employees have no initial-attack authority; only a designated lead may attempt, and only when the fire is small, the right equipment is at hand, visibility is clear and the retreat is safe.",
+                "상황 1은 전기·종이·탕비실 시나리오와 별개입니다. 일반 직원은 초기 소화 권한이 없고, 지정된 초기 대응 책임자만 화재가 작고 장비가 맞으며 시야가 확보되고 퇴로가 안전한 네 조건을 모두 충족할 때 시도할 수 있습니다."));
+
+            // Q2：按本次身份确认任务顺序；两种身份使用同一道题的两种正确选项。
+            if (lead)
+            {
+                list.Add(Q(
+                    "本次身份是初期应对负责人。情景 1 中你的任务顺序是？",
+                    "Your role is initial-response lead. What is your task order in Case 1?",
+                    "이번 역할은 초기 대응 책임자입니다. 상황 1에서 임무 순서는?",
+                    new[]
+                    {
+                        "先按报警按钮 → 判断四项条件\n四项都满足才用专用灭火器对准根部 → 灭后撤离",
+                        "不报警，直接拿灭火器冲进浓烟",
+                        "先让所有人回家，再一个人回来灭火"
+                    },
+                    new[]
+                    {
+                        "Press the alarm to warn others → check the four conditions\nOnly if all are met, use the dedicated extinguisher at the base → evacuate",
+                        "Skip the alarm and charge into the smoke with an extinguisher",
+                        "Send everyone home first, then come back alone to fight the fire"
+                    },
+                    new[]
+                    {
+                        "경보 버튼으로 주변에 알림 → 네 조건 확인\n모두 충족할 때만 전용 소화기로 화염 뿌리 분사 → 소화 후 대피",
+                        "경보 없이 소화기를 들고 연기 속으로 돌진",
+                        "모두를 먼저 귀가시킨 뒤 혼자 돌아와 소화"
+                    },
+                    0,
+                    "负责人也必须先报警。四项条件中任何一项不满足，或火焰烧到天花板、浓烟遮挡视野，就立即放弃灭火、转为低姿撤离；灭完火也不能折返取物。",
+                    "The lead must still alarm first. If any of the four conditions fails, or flames reach the ceiling / smoke blocks the view, abandon the attack and evacuate low; never go back for belongings after extinguishing.",
+                    "책임자도 먼저 경보해야 합니다. 네 조건 중 하나라도 충족되지 않거나 불길이 천장에 닿거나 연기가 시야를 가리면 즉시 소화를 포기하고 낮은 자세로 대피하며, 소화 후에도 물건을 가지러 돌아가지 않습니다."));
+            }
+            else
+            {
+                list.Add(Q(
+                    "本次身份是普通员工。情景 1 中你的任务顺序是？",
+                    "Your role is general employee. What is your task order in Case 1?",
+                    "이번 역할은 일반 직원입니다. 상황 1에서 임무 순서는?",
+                    new[]
+                    {
+                        "按最近的手动报警按钮 → 低姿沿黄色/青色路线\n到东侧安全出口 → 集合点清点并拨 119",
+                        "先拿情景 1 专用灭火器喷火，灭不掉再报警",
+                        "先回工位拿电脑和私人物品，再慢慢撤离"
+                    },
+                    new[]
+                    {
+                        "Press the nearest manual alarm → low along the clearer yellow / cyan route\nEast safety exit → assembly roll call and call 119",
+                        "Grab the Case 1 dedicated extinguisher first; alarm only if it fails",
+                        "Go back to the desk for the laptop and personal items, then leave slowly"
+                    },
+                    new[]
+                    {
+                        "가장 가까운 수동 경보 버튼 → 낮은 자세로 노란/청록 경로\n동쪽 안전 출구 → 집결지 인원 확인 및 119 신고",
+                        "상황 1 전용 소화기를 먼저 들고 분사, 실패하면 경보",
+                        "먼저 자리로 돌아가 노트북과 개인 물건을 챙긴 뒤 천천히 대피"
+                    },
+                    0,
+                    "普通员工的任务只有报警、撤离、到集合点清点，不取灭火器、不尝试扑灭主火、不折返。出口门前无火，走近门扇右击即可开门；这是疏散演练，不是灭火考核。",
+                    "An employee's job is only to alarm, evacuate and report at the assembly point: no extinguisher, no attack on the main fire, no return. There is no fire at the exit door; right-click the door to open it. This is an evacuation drill, not an extinguishing test.",
+                    "일반 직원의 임무는 경보·대피·집결지 인원 확인뿐입니다. 소화기를 들지 않고, 주 화재 소화를 시도하지 않으며, 돌아가지 않습니다. 출구 앞에는 불이 없고 문을 마우스 오른쪽 버튼으로 클릭하면 열립니다. 이는 대피 훈련이지 소화 시험이 아닙니다."));
+            }
+
+            return list;
+        }
+
         /// <summary>角色题（普通员工）：没有初期处置权限，条件再好也疏散。</summary>
         static PreTrainingQuiz.Question RoleEmployee()
         {

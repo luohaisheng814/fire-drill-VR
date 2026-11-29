@@ -461,7 +461,8 @@ namespace FireSafety
 
         /// <summary>
         /// 第 48 轮：操作流程页的两个情形按钮。0 = 火势初起（烟雾蔓延），1 = 火势已发展（无法灭火）。
-        /// 进入正式演练，身份由 DrillFlowDirector 提前分配，流程按「情形 × 身份」分叉。
+        /// 第 53 轮：情形 1 是独立火情，进入前先上 2 题「身份任务确认」；
+        /// 情形 2 仍是直接开始（任何身份都只撤离）。
         /// </summary>
         public void OpenOperationCase(int caseIndex)
         {
@@ -474,13 +475,45 @@ namespace FireSafety
                 return;
             }
 
-            Started = true;
-            FireAlarm();
-            SwitchBgm();
-
             var opCase = caseIndex == 1
                 ? DrillScenario.OperationCase.Developed
                 : DrillScenario.OperationCase.Incipient;
+
+            if (opCase == DrillScenario.OperationCase.Incipient)
+            {
+                BeginCaseBriefing(scenario);
+                return;
+            }
+
+            StartOperationCase(scenario, opCase);
+        }
+
+        /// <summary>
+        /// 第 53 轮：情形 1 的事前教育 —— 2 题身份任务确认。
+        /// 先收起开始面板，答完后才真正开始演练；在此期间 Started 保持 false，防止重复点按钮。
+        /// </summary>
+        void BeginCaseBriefing(DrillScenario scenario)
+        {
+            var pre = PreTrainingQuiz.Instance != null ? PreTrainingQuiz.Instance : FindObjectOfType<PreTrainingQuiz>();
+            if (pre == null || !requirePreTraining)
+            {
+                StartOperationCase(scenario, DrillScenario.OperationCase.Incipient);
+                return;
+            }
+
+            Started = false;
+            SetVisible(false);
+            pre.OpenCaseBriefing(transform, () => StartOperationCase(scenario, DrillScenario.OperationCase.Incipient),
+                DrillScenario.OperationCase.Incipient);
+        }
+
+        /// <summary>真正启动操作演练的情形，主按钮 / 两题确认后的回调共用。</summary>
+        void StartOperationCase(DrillScenario scenario, DrillScenario.OperationCase opCase)
+        {
+            if (Started) return;
+            Started = true;
+            FireAlarm();
+            SwitchBgm();
             scenario.StartFormalWithCase(opCase, -1, -1);
             StartCoroutine(ExitRoutine());
         }

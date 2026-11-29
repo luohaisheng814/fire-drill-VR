@@ -65,6 +65,7 @@ namespace FireSafety
         int _index;
         int _correct;
         int _bankIndex = -1;
+        bool _briefingMode;
         float _questionStart;
         float _nextAllowed;
         bool _answered;
@@ -87,6 +88,7 @@ namespace FireSafety
         }
 
         public bool IsOpen { get; private set; }
+        public bool IsBriefingMode => _briefingMode;
         public bool Passed { get; private set; }
         public bool Failed { get; private set; }
         public int CorrectCount => _correct;
@@ -261,6 +263,7 @@ namespace FireSafety
         public void Open(Transform anchor, Action onFinished = null, int scenario = -1)
         {
             if (scenario >= 0) scenarioIndex = scenario;
+            _briefingMode = false;
             _onPassed = onFinished;
             _index = 0;
             _correct = 0;
@@ -272,6 +275,28 @@ namespace FireSafety
             ShowQuestion();
             Debug.Log("[PreTraining] 事前教育开始（" + PreTrainingBanks.Name(_bankIndex) + " · " + RoleCn + "）："
                       + QuestionCount + " 题，教学达标线 " + RequiredCorrect + " 题（不作为门槛）");
+        }
+
+        /// <summary>
+        /// 第 53 轮：情景 1（独立火情）专属的两题身份任务确认。
+        /// 不套用三套情景的 5 题，只确认「普通员工 / 初期应对负责人各做什么」和「我本次先做什么」。
+        /// </summary>
+        public void OpenCaseBriefing(Transform anchor, Action onFinished = null,
+                                     DrillScenario.OperationCase opCase = DrillScenario.OperationCase.Incipient)
+        {
+            _briefingMode = true;
+            _onPassed = onFinished;
+            _index = 0;
+            _correct = 0;
+            _answered = false;
+            Passed = Failed = false;
+            _bankIndex = -1;
+            questions = PreTrainingBanks.CaseBriefing(opCase, EffectiveRole);
+            IsOpen = true;
+            Build();
+            ShowQuestion();
+            Debug.Log("[PreTraining] 情景 1 身份任务确认开始（" + RoleCn + "）："
+                      + QuestionCount + " 题（普通员工 / 负责人分工 + 本人任务顺序）");
         }
 
         void Build()
@@ -290,7 +315,7 @@ namespace FireSafety
                 var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
                 panel.transform.SetParent(go.transform, false);
                 var img = panel.GetComponent<Image>();
-                img.color = new Color(0.05f, 0.07f, 0.12f, 0.96f);
+                img.color = new Color(0.05f, 0.07f, 0.12f, 1f);
                 var prt = panel.GetComponent<RectTransform>();
                 prt.sizeDelta = new Vector2(1000, 1000);
                 prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -332,11 +357,13 @@ namespace FireSafety
         void ShowQuestion()
         {
             var q = questions[Mathf.Clamp(_index, 0, questions.Count - 1)];
-            _titleText.text = DrillLocale.T("事前教育 · ", "Pre-drill training · ", "사전 교육 · ")
-                            + PreTrainingBanks.Name(_bankIndex)
-                            + " · " + RoleLabel;
+            _titleText.text = _briefingMode
+                ? DrillLocale.T("情景 1 · 身份任务确认", "Case 1 · Role task briefing", "상황 1 · 역할 임무 확인")
+                : DrillLocale.T("事前教育 · ", "Pre-drill training · ", "사전 교육 · ")
+                  + PreTrainingBanks.Name(_bankIndex) + " · " + RoleLabel;
             _progressText.text = DrillLocale.T("第 ", "Question ", "문제 ")
                                + (_index + 1) + " / " + QuestionCount;
+            _timerText.gameObject.SetActive(true);
             _questionText.text = DrillLocale.T(q.qCn, q.qEn, q.qKo);
 
             string[] opts = DrillLocale.Korean ? q.optionsKo
@@ -357,16 +384,34 @@ namespace FireSafety
             _feedbackText.text = "";
             // 第 46 轮：把课程要求的四项教学内容直接写在面板底部（职责 / 报警装置 / 出口与集合点 / 灭火器类型与用法）
             // 第 47 轮：本套固定 5 题 = 4 道通用（报警 / 出口集合 / 灭火器 / 情景）+ 1 道身份题，面板上标清楚是哪套
-            string topics = DrillLocale.T("本阶段覆盖：① 职责　② 报警装置　③ 出口与集合点　④ 灭火器类型与用法\n",
-                                          "This stage covers: 1 roles  2 alarm devices  3 exits & assembly point  4 extinguisher types and use\n",
-                                          "이 단계 내용: ① 역할  ② 경보 장치  ③ 출구·집결지  ④ 소화기 종류와 사용법\n")
-                          + DrillLocale.T("本次身份：" + RoleLabel + "｜本套 " + QuestionCount + " 题 = 通用 4 题 + "
-                                          + (EffectiveRole == DrillFlowDirector.DrillRole.ResponseLead ? "负责人判断" : "员工职责") + " 1 题\n",
-                                          "Role: " + RoleEn + " | " + QuestionCount + " questions = 4 shared + 1 role-specific ("
-                                          + (EffectiveRole == DrillFlowDirector.DrillRole.ResponseLead ? "lead decision" : "employee duty") + ")\n",
-                                          "이번 역할: " + RoleKo + " | " + QuestionCount + "문항 = 공통 4 + 역할 "
-                                          + (EffectiveRole == DrillFlowDirector.DrillRole.ResponseLead ? "판단" : "임무") + " 1\n");
-            _scoreText.text = topics + (educationalOnly
+            // 第 53 轮：情景 1 只上 2 题身份任务确认，不再显示「通用 4 + 1」的套数说明。
+            string topics;
+            if (_briefingMode)
+            {
+                topics = DrillLocale.T("情景 1 独立火情（不属于电气 / 纸张 / 茶水间）\n"
+                                       + "本次身份：" + RoleLabel + "｜2 题：① 两种身份分工　② 本人任务顺序\n",
+                                       "Case 1 is a standalone fire (not electrical / paper / pantry).\n"
+                                       + "Your role: " + RoleEn + " | 2 questions: 1 role division  2 your task order\n",
+                                       "상황 1은 독립 화재(전기·종이·탕비실 아님)입니다.\n"
+                                       + "이번 역할: " + RoleKo + " | 2문항: ① 역할 분담  ② 본인 임무 순서\n");
+            }
+            else
+            {
+                topics = DrillLocale.T("本阶段覆盖：① 职责　② 报警装置　③ 出口与集合点　④ 灭火器类型与用法\n",
+                                       "This stage covers: 1 roles  2 alarm devices  3 exits & assembly point  4 extinguisher types and use\n",
+                                       "이 단계 내용: ① 역할  ② 경보 장치  ③ 출구·집결지  ④ 소화기 종류와 사용법\n")
+                         + DrillLocale.T("本次身份：" + RoleLabel + "｜本套 " + QuestionCount + " 题 = 通用 4 题 + "
+                                         + (EffectiveRole == DrillFlowDirector.DrillRole.ResponseLead ? "负责人判断" : "员工职责") + " 1 题\n",
+                                         "Role: " + RoleEn + " | " + QuestionCount + " questions = 4 shared + 1 role-specific ("
+                                         + (EffectiveRole == DrillFlowDirector.DrillRole.ResponseLead ? "lead decision" : "employee duty") + ")\n",
+                                         "이번 역할: " + RoleKo + " | " + QuestionCount + "문항 = 공통 4 + 역할 "
+                                         + (EffectiveRole == DrillFlowDirector.DrillRole.ResponseLead ? "판단" : "임무") + " 1\n");
+            }
+            _scoreText.text = topics + (_briefingMode
+                ? DrillLocale.T("每题 20 秒；答完两题即进入情景 1，不作为门槛",
+                                "20 s each; finish both questions to enter Case 1 — no pass threshold",
+                                "문제당 20초, 두 문항을 마치면 상황 1로 진입하며 통과 기준은 없습니다")
+                : educationalOnly
                 ? DrillLocale.T("每题 20 秒；答对 " + RequiredCorrect + " 题（" + Mathf.RoundToInt(passRatio * 100) + "%）为教学达标，未达标也可继续进入演练",
                                 "20 s each; " + RequiredCorrect + "/" + QuestionCount + " (" + Mathf.RoundToInt(passRatio * 100) + "%) is the learning target — you may continue even below it",
                                 "문제당 20초, " + RequiredCorrect + "/" + QuestionCount + " (" + Mathf.RoundToInt(passRatio * 100) + "%)이 학습 목표이며 미달이어도 계속 진행할 수 있습니다")
@@ -445,22 +490,35 @@ namespace FireSafety
 
         void Finish()
         {
-            Passed = _correct >= RequiredCorrect;
+            Passed = _briefingMode || _correct >= RequiredCorrect;
             Failed = !Passed;
 
-            string head = Passed
+            string head = _briefingMode
+                ? DrillLocale.T("身份任务确认完成",
+                                "Role task briefing complete",
+                                "역할 임무 확인 완료")
+                : Passed
                 ? DrillLocale.T("教学达标：" + _correct + " / " + QuestionCount + " 题（≥" + Mathf.RoundToInt(passRatio * 100) + "%）",
                                 "Learning target met: " + _correct + "/" + QuestionCount + " (≥" + Mathf.RoundToInt(passRatio * 100) + "%)",
                                 "학습 목표 달성: " + _correct + "/" + QuestionCount + " (≥" + Mathf.RoundToInt(passRatio * 100) + "%)")
                 : DrillLocale.T("未达教学标的：" + _correct + " / " + QuestionCount + " 题（需 " + RequiredCorrect + " 题）",
                                 "Below the learning target: " + _correct + "/" + QuestionCount + " (" + RequiredCorrect + " needed)",
                                 "학습 목표 미달: " + _correct + "/" + QuestionCount + " (" + RequiredCorrect + "문제 필요)");
-            string tail = educationalOnly
+            string tail = _briefingMode
+                ? DrillLocale.T("\n本次身份：" + RoleLabel + "　答对 " + _correct + " / " + QuestionCount + "。\n答错不影响进入情景 1；演练中仍会按身份提示。",
+                                "\nYour role: " + RoleEn + "   " + _correct + "/" + QuestionCount + " correct.\nA wrong answer does not block Case 1; the drill still prompts by role.",
+                                "\n이번 역할: " + RoleKo + "   " + _correct + "/" + QuestionCount + " 정답.\n오답이어도 상황 1 진입에 영향 없음, 훈련 중 역할별 안내 유지.")
+                : educationalOnly
                 ? DrillLocale.T("　本测验只属于事前教学，通过与否都不影响进入演练、也不是能否疏散的条件。",
                                 " This quiz is part of pre-drill training only: passing is not required to start the drill or to evacuate.",
                                 " 본 평가는 사전 교육일 뿐이며, 통과 여부는 훈련 시작이나 대피 조건이 아닙니다.")
                 : "";
             _questionText.text = head + tail;
+            if (_briefingMode)
+            {
+                _progressText.text = DrillLocale.T("已完成", "COMPLETE", "완료");
+                _timerText.gameObject.SetActive(false);
+            }
 
             for (int i = 0; i < 3; i++)
             {
@@ -473,7 +531,9 @@ namespace FireSafety
             _optionButtons[0].onClick.AddListener(ConfirmAndContinue);
             if (Passed)
             {
-                _optionLabels[0].text = DrillLocale.T("进入演练", "START THE DRILL", "훈련 시작");
+                _optionLabels[0].text = _briefingMode
+                    ? DrillLocale.T("进入情景 1", "ENTER CASE 1", "상황 1 시작")
+                    : DrillLocale.T("进入演练", "START THE DRILL", "훈련 시작");
                 _optionButtons[1].gameObject.SetActive(false);
             }
             else if (educationalOnly)
@@ -492,9 +552,13 @@ namespace FireSafety
             }
 
             _feedbackText.text = "";
-            _scoreText.text = DrillLocale.T("教学记录：答对 " + _correct + " / " + QuestionCount,
-                                            "Learning record: " + _correct + "/" + QuestionCount + " correct",
-                                            "학습 기록: " + _correct + "/" + QuestionCount + " 정답");
+            _scoreText.text = _briefingMode
+                ? DrillLocale.T("身份任务已记录：答对 " + _correct + " / " + QuestionCount,
+                                "Role task recorded: " + _correct + "/" + QuestionCount + " correct",
+                                "역할 임무 기록: " + _correct + "/" + QuestionCount + " 정답")
+                : DrillLocale.T("教学记录：答对 " + _correct + " / " + QuestionCount,
+                                "Learning record: " + _correct + "/" + QuestionCount + " correct",
+                                "학습 기록: " + _correct + "/" + QuestionCount + " 정답");
             Debug.Log("[PreTraining] 教学结束 得分=" + _correct + "/" + QuestionCount + " 达标=" + Passed
                       + " 是否作为门槛=" + (!educationalOnly));
         }
@@ -605,9 +669,13 @@ namespace FireSafety
             t.font = UIFont.Resolve();
             if (t.font != null) t.material = t.font.material;
             t.fontSize = size;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 18;
+            t.resizeTextMaxSize = size;
             t.color = Color.white;
             t.alignment = TextAnchor.MiddleCenter;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
             var trt = textGo.GetComponent<RectTransform>();
             trt.anchorMin = Vector2.zero;
