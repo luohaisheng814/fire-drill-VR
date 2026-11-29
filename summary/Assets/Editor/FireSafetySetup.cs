@@ -806,6 +806,10 @@ namespace FireSafety.EditorTools
             ob.lastLabel = "返回演练面板";
             ob.skipLabel = "跳过教学";
             ob.pages = OnboardingScreen.BuildDefaultPages();   // 身份 × 三种起火情景 × 两种火情情形，读完回主面板
+            // 第 52 轮：每页最短阅读时间 + 翻页冷却，避免页 2/4 被重复触发一闪而过。
+            ob.minReadSeconds = new float[] { 7f, 9f, 9f, 9f, 12f, 12f };
+            ob.pageSwitchCooldown = 0.75f;
+            ob.autoAdvance = false;
             if (go.GetComponent<AudioSource>() == null) go.AddComponent<AudioSource>();
             Debug.Log("[Setup] ✔ 操作教学：OnboardingScreen（6 页：身份总则 / 电气 / 纸张 / 茶水间 / 两种情形 / 韩国官方五步，末页只返回主面板）");
         }

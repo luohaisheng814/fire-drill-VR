@@ -96,6 +96,7 @@ namespace FireSafety
             Vector3 start = t.localScale;
             while (true)
             {
+                if (t == null) yield break;
                 float s = baseScale + amplitude * (Mathf.Sin(Time.time * Mathf.PI * 2f * frequency) * 0.5f + 0.5f);
                 t.localScale = start * s;
                 yield return null;

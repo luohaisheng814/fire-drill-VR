@@ -513,6 +513,14 @@ namespace FireSafety.EditorTools
 
             Check("引导页：默认 6 页（实际 " + ob.PageCount + "）", ob.PageCount == 6);
             Check("引导页：初始在第 1 页", ob.PageIndex == 0);
+            Check("引导页：每页阅读时间已按 6 页配置", ob.minReadSeconds != null && ob.minReadSeconds.Length == 6);
+            Check("引导页：第 2 页至少停留 9 秒", ob.minReadSeconds != null && ob.minReadSeconds[1] >= 9f);
+            Check("引导页：第 4 页至少停留 9 秒", ob.minReadSeconds != null && ob.minReadSeconds[3] >= 9f);
+            Check("引导页：第 5 页至少停留 12 秒", ob.minReadSeconds != null && ob.minReadSeconds[4] >= 12f);
+
+            // 自检直接验证翻页逻辑，跳过真实等待；玩家运行时仍按场景配置的秒数。
+            ob.minReadSeconds = new float[] { 0f, 0f, 0f, 0f, 0f, 0f };
+            ob.pageSwitchCooldown = 0f;
 
             ob.Show();
             Check("引导页：可打开", ob.IsOpen);
@@ -1970,7 +1978,15 @@ namespace FireSafety.EditorTools
                     Mathf.Approximately(onboarding.maxCameraDistance, 0.95f));
                 Check("场景：引导页相机兜底 0.80 米",
                     Mathf.Approximately(onboarding.cameraFallbackDistance, 0.80f));
-                Check("场景：引导页至少 4 页（实际 " + onboarding.PageCount + "）", onboarding.PageCount >= 4);
+                Check("场景：引导页 6 页（实际 " + onboarding.PageCount + "）", onboarding.PageCount == 6);
+                Check("场景：第 2/4 页阅读时间各 9 秒",
+                    onboarding.minReadSeconds != null && onboarding.minReadSeconds.Length == 6
+                    && onboarding.minReadSeconds[1] >= 9f && onboarding.minReadSeconds[3] >= 9f);
+                Check("场景：第 5/6 页阅读时间各 12 秒",
+                    onboarding.minReadSeconds != null && onboarding.minReadSeconds.Length == 6
+                    && onboarding.minReadSeconds[4] >= 12f && onboarding.minReadSeconds[5] >= 12f);
+                Check("场景：翻页冷却 0.75 秒（防一次触发跳两页）",
+                    Mathf.Approximately(onboarding.pageSwitchCooldown, 0.75f));
             }
 
             var ending = UnityEngine.Object.FindObjectOfType<EndingScreen>();
@@ -2351,6 +2367,21 @@ namespace FireSafety.EditorTools
                 Check("第49轮：教学覆盖纸张", joined.Contains("纸张"));
                 Check("第49轮：教学覆盖茶水间", joined.Contains("茶水间"));
                 Check("第49轮：教学覆盖两种火情情形", joined.Contains("情形 1") && joined.Contains("情形 2"));
+                Check("第52轮：教学第 5 页写明两条路线 A/B",
+                    ob.pages.Length > 4 && ob.pages[4].Contains("A 黄色主线") && ob.pages[4].Contains("B 青色备用线"));
+                Check("第52轮：教学第 5 页写明门前无火、右击即开",
+                    ob.pages.Length > 4 && ob.pages[4].Contains("右击即开") && ob.pages[4].Contains("不需要其他条件"));
+                Check("第52轮：教学第 6 页写入韩国官方五步",
+                    ob.pages.Length > 5 && ob.pages[5].Contains("주변 사람에게 알린다")
+                    && ob.pages[5].Contains("대피방향을 결정한다") && ob.pages[5].Contains("119 신고"));
+                Check("第52轮：教学第 6 页写入 NFTC 101 距离与高度",
+                    ob.pages.Length > 5 && ob.pages[5].Contains("≤20 m") && ob.pages[5].Contains("≤1.5 m"));
+                Check("第52轮：第 5 页正文长度压到 900 字以内（实际 "
+                    + (ob.pages.Length > 4 ? ob.pages[4].Length : 0) + "）",
+                    ob.pages.Length > 4 && ob.pages[4].Length <= 900);
+                Check("第52轮：第 6 页正文长度压到 900 字以内（实际 "
+                    + (ob.pages.Length > 5 ? ob.pages[5].Length : 0) + "）",
+                    ob.pages.Length > 5 && ob.pages[5].Length <= 900);
                 Check("第49轮：末页按钮是「返回演练面板」", ob.lastLabel == "返回演练面板");
             }
 
@@ -2578,8 +2609,9 @@ namespace FireSafety.EditorTools
                 string joined = string.Join("\n", ob.pages);
                 Check("第51轮：教学说明情形2不灭火、直接撤离", joined.Contains("情形 2") && joined.Contains("不允许灭主火"));
                 Check("第51轮：教学说明门右击直接开、无其他条件",
-                    joined.Contains("右击即可开门") && joined.Contains("不需要其他条件"));
-                Check("第51轮：教学写入路线 A / 路线 B", joined.Contains("路线 A") && joined.Contains("路线 B"));
+                    joined.Contains("右击即开") && joined.Contains("不需要其他条件"));
+                Check("第51轮：教学写入路线 A / 路线 B",
+                    joined.Contains("A 黄色主线") && joined.Contains("B 青色备用线"));
                 Check("第51轮：教学写入 NFTC 101 灭火器标准", joined.Contains("NFTC 101") && joined.Contains("1.5 m"));
             }
             var board = UnityEngine.Object.FindFirstObjectByType<PlazaKnowledgeBoard>();
