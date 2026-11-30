@@ -1,11 +1,14 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FireSafety
 {
     /// <summary>
     /// 第 41 轮：手动火灾报警按钮（流程第 ③ 步「警示与报告」）。
-    /// 走廊里一个红色立柱，玩家靠近并注视约 0.8 秒即视为按下：
-    /// 拉响 FireAlarm、提示已向 119 报警，并把流程推到 Alerted。
+    /// 第 54 轮：改为贴墙安装；简体中文/英文/韩文直接印在红色面板上，取消向前伸出的独立大文字牌。
+    /// 面板文字随语言设置实时刷新，避免场景保存时把编辑器的韩文/英文状态带到玩家界面。
+    /// 玩家靠近并注视约 0.8 秒即视为按下：拉响 FireAlarm、提示已向 119 报警，并把流程推到 Alerted。
+    /// 韩国 NFTC 203：操作开关离地 0.8~1.5 m，单点水平覆盖 25 m。
     /// </summary>
     public class AlarmCallButton : MonoBehaviour
     {
@@ -27,6 +30,8 @@ namespace FireSafety
         public AudioClip clickClip;
         public Color idleColor = new Color(0.62f, 0.10f, 0.08f);
         public Color pressedColor = new Color(0.12f, 0.72f, 0.34f);
+        [Tooltip("贴在面板正面的文字，运行时按当前语言刷新")]
+        public Text wallText;
 
         public bool Triggered { get; private set; }
 
@@ -50,9 +55,46 @@ namespace FireSafety
                 if (t != null) _plate = t;
             }
             if (_renderer == null && _plate != null) _renderer = _plate.GetComponent<Renderer>();
+            if (wallText == null)
+            {
+                var label = transform.Find("AlarmWallText/Text");
+                if (label != null) wallText = label.GetComponent<Text>();
+            }
+            RefreshWallText();
+            DrillLocale.Changed -= RefreshWallText;
+            DrillLocale.Changed += RefreshWallText;
         }
 
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy()
+        {
+            DrillLocale.Changed -= RefreshWallText;
+            if (Instance == this) Instance = null;
+        }
+
+        /// <summary>按当前语言重写面板文字；韩文字形较宽时自动缩小到面板内。</summary>
+        public void RefreshWallText()
+        {
+            if (wallText == null) return;
+            wallText.font = UIFont.Resolve();
+            if (wallText.font != null) wallText.material = wallText.font.material;
+            wallText.fontSize = 108;
+            wallText.resizeTextForBestFit = true;
+            wallText.resizeTextMinSize = 40;
+            wallText.resizeTextMaxSize = 108;
+            wallText.text = DrillLocale.T(
+                "手动火灾报警按钮\nFIRE ALARM",
+                "MANUAL CALL POINT\nFIRE ALARM",
+                "수동 화재 발신기\n화재 경보");
+            wallText.color = Color.white;
+            wallText.alignment = TextAnchor.MiddleCenter;
+            wallText.lineSpacing = 0.92f;
+        }
+
+        public void ConfigureLabel(Text label)
+        {
+            wallText = label;
+            RefreshWallText();
+        }
 
         public void ConfigureVisual(Transform plate, Renderer body)
         {

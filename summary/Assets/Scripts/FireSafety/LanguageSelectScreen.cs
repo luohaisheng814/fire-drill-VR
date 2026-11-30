@@ -171,8 +171,8 @@ namespace FireSafety
         public void Choose(DrillLocale.Lang lang)
         {
             DrillLocale.Language = lang;
-            DrillLocale.NotifyChanged();
             UIFont.Invalidate();
+            DrillLocale.NotifyChanged();
 
             Close();
 

@@ -77,6 +77,8 @@ namespace FireSafety.EditorTools
             TestRound51Changes();
             Debug.Log("[TEST] >> 第53轮 情景1独立火源 / 专用灭火器 / 两题身份任务确认");
             TestRound53Changes();
+            Debug.Log("[TEST] >> 第54轮 茶水间报警器 / 简体墙面字样 / 纸张区报警点");
+            TestRound54Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -2318,12 +2320,13 @@ namespace FireSafety.EditorTools
         }
 
         // ------------------------------------------------------------
-        // 第 49 轮：四种墙面报警按钮 / 独立情形 / 操作教学 / 灭火器竖挂
+        // 第 49 轮：墙面报警按钮 / 独立情形 / 操作教学 / 灭火器竖挂
+        // 第 54 轮：扩为五个点（纸张档案区新增），文字改为贴面板简体中文
         // ------------------------------------------------------------
         static void TestRound49Changes()
         {
-            // 1) 四个墙面报警按钮
-            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East" };
+            // 1) 五个墙面报警按钮（第 54 轮为纸张档案区补一个专用点）
+            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East", "AlarmCallButton_Paper" };
             var buttons = new List<AlarmCallButton>();
             foreach (var n in names)
             {
@@ -2332,7 +2335,7 @@ namespace FireSafety.EditorTools
                 Check("第49轮：墙面报警按钮存在 " + n, b != null);
                 if (b != null) buttons.Add(b);
             }
-            Check("第49轮：四个墙面报警按钮齐全（实际 " + buttons.Count + "）", buttons.Count == 4);
+            Check("第54轮：五个墙面报警按钮齐全（实际 " + buttons.Count + "）", buttons.Count == 5);
             foreach (var b in buttons)
             {
                 Check("第49轮：" + b.name + " 为壁挂式（无落地 Column，有 WallBase）",
@@ -2346,8 +2349,8 @@ namespace FireSafety.EditorTools
             }
 
             var sc = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
-            Check("第49轮：DrillScenario 已收集 4 个报警按钮",
-                sc != null && sc.alarmButtons != null && sc.alarmButtons.Length == 4);
+            Check("第54轮：DrillScenario 已收集 5 个报警按钮",
+                sc != null && sc.alarmButtons != null && sc.alarmButtons.Length == 5);
             Check("第49轮：DrillScenario 支持独立情形 StandaloneCase",
                 sc != null && typeof(DrillScenario).GetProperty("StandaloneCase") != null);
             Check("第49轮：独立情形专用火源 caseFire 已装配", sc != null && sc.caseFire != null);
@@ -2723,6 +2726,76 @@ namespace FireSafety.EditorTools
             if (ob != null && ob.pages != null && ob.pages.Length > 5)
                 Check("第53轮：操作教学第6页写明四台灭火器 + 情景1 专用",
                     ob.pages[5].Contains("共 4 台") && ob.pages[5].Contains("情景 1 专用"));
+        }
+
+        static void TestRound54Changes()
+        {
+            // 1) 旧的悬浮报警器与旧大文字牌彻底清掉
+            Check("第54轮：场景里没有遗留的旧 AlarmCallButton 根对象", GameObject.Find("AlarmCallButton") == null);
+            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East", "AlarmCallButton_Paper" };
+            foreach (var n in names)
+            {
+                var go = GameObject.Find(n);
+                Check("第54轮：" + n + " 存在", go != null);
+                if (go == null) continue;
+                Check("第54轮：" + n + " 不再挂悬空 AlarmLabel", go.transform.Find("AlarmLabel") == null);
+                var wall = go.transform.Find("AlarmWallText");
+                Check("第54轮：" + n + " 有贴面板的 AlarmWallText", wall != null);
+                if (wall == null) continue;
+
+                var text = wall.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                Check("第54轮：" + n + " 墙面字样为简体「手动火灾报警按钮」",
+                    text != null && text.text != null && text.text.Contains("手动火灾报警按钮"),
+                    text != null ? text.text : "null");
+                Check("第54轮：" + n + " 墙面字样不含繁体「火災/報警/按鈕」",
+                    text != null && text.text != null
+                    && !text.text.Contains("火災") && !text.text.Contains("報警") && !text.text.Contains("按鈕"));
+                Check("第54轮：" + n + " 墙面字样字号足够玩家在 1.5 m 内看清（≥72）",
+                    text != null && text.fontSize >= 72,
+                    text != null ? text.fontSize.ToString() : "null");
+                Check("第54轮：" + n + " 字样画布朝玩家（本地 Y≈180°）",
+                    Mathf.Abs(Mathf.DeltaAngle(wall.localEulerAngles.y, 180f)) < 1f,
+                    wall.localEulerAngles.y.ToString("F1"));
+                Check("第54轮：" + n + " 字样贴在面板上（z≤0.10 m）",
+                    wall.localPosition.z <= 0.10f, wall.localPosition.z.ToString("F3"));
+                Check("第54轮：" + n + " 字样高度在 NFTC 203 的 0.8~1.5 m 内",
+                    wall.position.y >= 0.8f && wall.position.y <= 1.5f,
+                    wall.position.y.ToString("F2"));
+            }
+
+            // 2) 茶水间报警点必须真正贴在南墙（x=5.95, z=-3.96），不能悬在房间中央
+            var eastBtn = GameObject.Find("AlarmCallButton_East");
+            if (eastBtn != null)
+            {
+                var ep = eastBtn.transform.position;
+                Check("第54轮：茶水间报警点贴南墙 x≈5.95（不再悬空）",
+                    Mathf.Abs(ep.x - 5.95f) <= 0.06f,
+                    ep.ToString("F2"));
+                Check("第54轮：茶水间报警点在南墙内表面 z≈-3.96",
+                    Mathf.Abs(ep.z + 3.96f) <= 0.08f,
+                    ep.z.ToString("F2"));
+            }
+
+            // 3) 纸张档案区专用报警点：西墙南段，避开桌面；到纸张火源 ≤2.5 m
+            var paper = GameObject.Find("AlarmCallButton_Paper");
+            var drill = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
+            Check("第54轮：纸张区有专用报警点 AlarmCallButton_Paper", paper != null);
+            if (paper != null && drill != null && drill.scenarios != null && drill.scenarios.Length > 1
+                && drill.scenarios[1] != null && drill.scenarios[1].fire != null)
+            {
+                var p = paper.transform.position;
+                var f = drill.scenarios[1].fire.transform.position;
+                float dist = Flat(p, f);
+                Check("第54轮：纸张报警点到纸张火源 ≤2.5 m（" + dist.ToString("F2") + "）", dist <= 2.5f);
+                Check("第54轮：纸张报警点在档案区西墙 x≈-6.54", Mathf.Abs(p.x + 6.54f) <= 0.06f, p.ToString("F2"));
+                Check("第54轮：纸张报警点不放在纸张火源正上方/正后方",
+                    Mathf.Abs(p.z - f.z) >= 0.45f, "dz=" + Mathf.Abs(p.z - f.z).ToString("F2"));
+            }
+
+            // 3) 五个点都接入 DrillScenario；任一点按下都能报警
+            Check("第54轮：DrillScenario 收集 5 个报警点",
+                drill != null && drill.alarmButtons != null && drill.alarmButtons.Length == 5,
+                drill != null && drill.alarmButtons != null ? drill.alarmButtons.Length.ToString() : "null");
         }
 
         static float Flat(Vector3 a, Vector3 b)
@@ -3170,9 +3243,10 @@ namespace FireSafety.EditorTools
         {
             // ---- 1. 「为什么手柄没反应」的指引：三种状态各给不同答案 ----
             string desktop = RuntimeDeviceMode.GuidanceFor(RuntimeDeviceMode.DeviceKind.Desktop, 0, false);
-            Check("第31轮：桌面/镜像模式提示说明 Unity 没进入 XR", desktop.Contains("没有进入 XR"));
-            Check("第31轮：提示点名「虚拟显示屏/远程桌面」不是 Link 会话", desktop.Contains("虚拟显示屏"));
-            Check("第31轮：提示给出 F6 重试入口", desktop.Contains("F6"));
+            Check("第54轮：桌面模式不再显示「Unity 没进入 XR」故障横幅", string.IsNullOrEmpty(desktop), desktop);
+
+            string simulator = RuntimeDeviceMode.GuidanceFor(RuntimeDeviceMode.DeviceKind.Simulator, 1, false);
+            Check("第54轮：XR 模拟器也不显示未进入 XR 横幅", string.IsNullOrEmpty(simulator), simulator);
 
             string headsetNoPad = RuntimeDeviceMode.GuidanceFor(RuntimeDeviceMode.DeviceKind.Headset, 0, true);
             Check("第31轮：进了 XR 但没手柄 → 提示查手柄配对", headsetNoPad.Contains("手柄"));
@@ -3187,9 +3261,11 @@ namespace FireSafety.EditorTools
                 typeof(RuntimeDeviceMode).GetMethod("RetryXr") != null);
             if (mode != null)
             {
-                Check("第31轮：编辑器里 Guidance 与设备类型一致（桌面 → 有提示）",
-                    (mode.deviceKind == RuntimeDeviceMode.DeviceKind.Headset)
-                    || !string.IsNullOrEmpty(mode.Guidance));
+                Check("第54轮：桌面试玩不弹 XR 未激活横幅（Headset 时按手柄状态提示）",
+                    mode.deviceKind == RuntimeDeviceMode.DeviceKind.Headset
+                    ? (mode.controllerCount > 0 || !string.IsNullOrEmpty(mode.Guidance))
+                    : string.IsNullOrEmpty(mode.Guidance),
+                    mode.Guidance);
             }
 
             // ---- 3. 位姿驱动：优先 Input System，旧接口只做兜底 ----

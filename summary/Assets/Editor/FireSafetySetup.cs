@@ -197,17 +197,24 @@ namespace FireSafety.EditorTools
             kb.EnsureDefaults();
             Debug.Log("[Setup] ✔ 情景专属知识板：" + kb.boards.Length + " 块（电气 / 纸张 / 茶水间）");
 
-            // 4) 手动火灾报警按钮：第 49 轮四个墙面各挂一个（壁挂、距地 1.3 米）
-            //    北墙 (z=3.78) / 西墙 (x=-6.56) / 南墙 (z=-3.98) / 东墙 (x=5.14)
-            //    四个按钮都绑同一个 onPressed，玩家就近按任意一个都算完成报警。
+            // 4) 手动火灾报警按钮：第 54 轮按韩国 NFTC 203 复核
+            //    开关高度 0.8~1.5 m、每个报警点水平覆盖 25 m；面板文字直接贴在按钮面板上，
+            //    不再挂一块向前伸出的世界空间大牌子（旧牌子会读成「悬浮的第二台报警器」）。
+            //    北墙 (z=3.76) / 西墙北段 (x=-6.54, z=2.20) / 南墙 (z=-3.96) / 茶水间南墙中段 (x=5.95, z=-3.96)
+            //    纸张档案区新增西墙南段专用报警点 (x=-6.54, z=-5.52)，避开桌面与柜体。
+            var legacyAlarm = GameObject.Find("AlarmCallButton");
+            if (legacyAlarm != null) UnityEngine.Object.DestroyImmediate(legacyAlarm);
+
             var btnN = BuildAlarmCallButton("AlarmCallButton_North", new Vector3(2.40f, 0f, 3.76f), 180f);
             var btnW = BuildAlarmCallButton("AlarmCallButton_West", new Vector3(-6.54f, 0f, 2.20f), 90f);
             var btnS = BuildAlarmCallButton("AlarmCallButton_South", new Vector3(2.55f, 0f, -3.96f), 0f);
-            var btnE = BuildAlarmCallButton("AlarmCallButton_East", new Vector3(5.12f, 0f, -2.00f), 270f);
-            Debug.Log("[Setup] ✔ 手动报警按钮（壁挂 ×4）：北" + btnN.transform.position.ToString("F2")
+            var btnE = BuildAlarmCallButton("AlarmCallButton_East", new Vector3(5.95f, 0f, -3.96f), 0f);
+            var btnP = BuildAlarmCallButton("AlarmCallButton_Paper", new Vector3(-6.54f, 0f, -5.52f), 90f);
+            Debug.Log("[Setup] ✔ 手动报警按钮（壁挂 ×5）：北" + btnN.transform.position.ToString("F2")
                       + " / 西" + btnW.transform.position.ToString("F2")
                       + " / 南" + btnS.transform.position.ToString("F2")
-                      + " / 东" + btnE.transform.position.ToString("F2"));
+                      + " / 东" + btnE.transform.position.ToString("F2")
+                      + " / 纸张" + btnP.transform.position.ToString("F2"));
 
             // 5) 7 步流程编排
             var dirGo = GameObject.Find("DrillFlowDirector") ?? new GameObject("DrillFlowDirector");
@@ -222,7 +229,7 @@ namespace FireSafety.EditorTools
             if (drScenario != null)
             {
                 drScenario.alarmButton = btnS;
-                drScenario.alarmButtons = new[] { btnN, btnW, btnS, btnE };
+                drScenario.alarmButtons = new[] { btnN, btnW, btnS, btnE, btnP };
             }
             dir.preTraining = pre;
             dir.assemblyPoint = new Vector3(10.40f, 0f, 1.35f);
@@ -257,19 +264,21 @@ namespace FireSafety.EditorTools
                     "【决策训练】选择电气 / 纸张 / 茶水间三种起火情景，按身份完成：报警 → 疏散或初期灭火 → 撤到集合点。\n" +
                     "【独立火情演练】情形 1 火势初起 / 情形 2 火势已发展，与上面三种起火物无关。\n" +
                     "【操作教学】先读普通员工与初期应对责任人在三种情景中的决断，读完回到本面板。\n" +
-                    "所有演练：火警警报必须由玩家走到墙边按下手动报警按钮才会响（四面墙各一个）。";
+                    "所有演练：火警警报必须由玩家走到墙边按下手动报警按钮才会响（共五处，覆盖大厅、茶水间与纸张档案区）。";
                 start.instructionsEnglish =
                     "[Decision drill] Choose electrical / paper / pantry fire and act by role: alarm → evacuate or initial attack → assembly point.\n" +
                     "[Standalone cases] Case 1 incipient / Case 2 developed; independent of the three fire origins.\n" +
                     "[Operation tutorial] Read the employee vs initial-response-lead decisions for all three origins, then return to this panel.\n" +
-                    "Every drill: the alarm sounds only after you press a wall-mounted manual call point (one on each wall).";
+                    "Every drill: the alarm sounds only after you press a wall-mounted manual call point (five points, one near each fire area).";
                 Debug.Log("[Setup] ✔ 开始界面：决策训练 / 独立情形 / 操作教学（读完返回主面板）");
             }
         }
 
         /// <summary>
-        /// 第 49 轮：每个墙面各挂一个手动报警按钮。
-        /// 四个墙面按钮都用同一套红色面板 + 凸起按钮 + 世界空间文字牌，距离按「沿墙可达、避开门口/家具」布置。
+        /// 第 54 轮：壁挂手动火灾报警按钮。
+        /// 韩国 NFTC 203：操作开关离地 0.8~1.5 m，报警点水平覆盖 25 m。
+        /// 本轮取消向前伸出的独立大文字牌，把简体中文 / 英文 / 韩文直接贴在红色面板正面；
+        /// 文字画布旋转 180°，正面对着玩家，避免从背面看到镜像或疑似繁体字。
         /// </summary>
         static AlarmCallButton BuildAlarmCallButton(string name, Vector3 pos, float yaw)
         {
@@ -285,7 +294,7 @@ namespace FireSafety.EditorTools
             basePlate.name = "WallBase";
             basePlate.transform.SetParent(root.transform, false);
             basePlate.transform.localPosition = new Vector3(0f, 1.30f, 0.02f);
-            basePlate.transform.localScale = new Vector3(0.34f, 0.52f, 0.04f);
+            basePlate.transform.localScale = new Vector3(0.36f, 0.62f, 0.04f);
             UnityEngine.Object.DestroyImmediate(basePlate.GetComponent<Collider>());
             Tint(basePlate, new Color(0.86f, 0.86f, 0.84f));
 
@@ -293,7 +302,7 @@ namespace FireSafety.EditorTools
             plate.name = "AlarmPlate";
             plate.transform.SetParent(root.transform, false);
             plate.transform.localPosition = new Vector3(0f, 1.30f, 0.06f);
-            plate.transform.localScale = new Vector3(0.30f, 0.38f, 0.06f);
+            plate.transform.localScale = new Vector3(0.30f, 0.46f, 0.06f);
             UnityEngine.Object.DestroyImmediate(plate.GetComponent<Collider>());
             var plateRenderer = plate.GetComponent<Renderer>();
             if (plateRenderer != null)
@@ -307,27 +316,28 @@ namespace FireSafety.EditorTools
             var knob = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             knob.name = "AlarmKnob";
             knob.transform.SetParent(root.transform, false);
-            knob.transform.localPosition = new Vector3(0f, 1.30f, 0.105f);
+            knob.transform.localPosition = new Vector3(0f, 1.19f, 0.105f);
             knob.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             knob.transform.localScale = new Vector3(0.14f, 0.025f, 0.14f);
             UnityEngine.Object.DestroyImmediate(knob.GetComponent<Collider>());
             Tint(knob, new Color(0.92f, 0.24f, 0.18f));
 
-            // 文字牌（世界空间 Canvas），贴在面板上方
-            var labelGo = new GameObject("AlarmLabel", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            // 文字直接压在面板正面：z 只比面板前表面高 5 mm，不再是悬空的大招牌。
+            // 画布本地绕 Y 转 180°，让 Unity UI 的正面朝向房间，玩家看到的是正常简中，不是镜像。
+            var labelGo = new GameObject("AlarmWallText", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             labelGo.transform.SetParent(root.transform, false);
-            labelGo.transform.localPosition = new Vector3(0f, 1.70f, 0.08f);
-            labelGo.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);   // 与墙面同向，面向走廊
+            labelGo.transform.localPosition = new Vector3(0f, 1.41f, 0.095f);
+            labelGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var canvas = labelGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingOrder = 260;
             var rt = labelGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1000f, 320f);
-            float s = 0.52f / 1000f;
+            rt.sizeDelta = new Vector2(1000f, 360f);
+            float s = 0.30f / 1000f;
             rt.localScale = new Vector3(s, s, s);
 
             var bg = labelGo.AddComponent<UnityEngine.UI.Image>();
-            bg.color = new Color(0.55f, 0.07f, 0.06f, 0.92f);
+            bg.color = new Color(0.72f, 0.12f, 0.10f, 1f);
             bg.raycastTarget = false;
 
             var txtGo = new GameObject("Text", typeof(RectTransform), typeof(UnityEngine.UI.Text));
@@ -335,17 +345,23 @@ namespace FireSafety.EditorTools
             var txt = txtGo.GetComponent<UnityEngine.UI.Text>();
             txt.font = UIFont.Resolve();
             if (txt.font != null) txt.material = txt.font.material;
-            txt.text = DrillLocale.T("手动火灾报警按钮\nFIRE ALARM CALL POINT", "FIRE ALARM CALL POINT", "수동 화재 발신기");
-            txt.fontSize = 60;
+            txt.text = DrillLocale.T(
+                "手动火灾报警按钮\nFIRE ALARM",
+                "MANUAL CALL POINT\nFIRE ALARM",
+                "수동 화재 발신기\n화재 경보");
+            txt.fontSize = 108;
             txt.fontStyle = FontStyle.Bold;
             txt.color = Color.white;
             txt.alignment = TextAnchor.MiddleCenter;
+            txt.lineSpacing = 0.92f;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
             var trt = txtGo.GetComponent<RectTransform>();
             trt.anchorMin = Vector2.zero;
             trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
+            trt.offsetMin = new Vector2(10f, 6f);
+            trt.offsetMax = new Vector2(-10f, -6f);
 
             var comp = root.AddComponent<AlarmCallButton>();
             comp.alarm = UnityEngine.Object.FindFirstObjectByType<FireAlarm>();
@@ -355,6 +371,7 @@ namespace FireSafety.EditorTools
             audio.playOnAwake = false;
             audio.spatialBlend = 1f;
             comp.clickSource = audio;
+            comp.ConfigureLabel(txt);
             comp.ConfigureVisual(plate.transform, plateRenderer);
             return comp;
         }

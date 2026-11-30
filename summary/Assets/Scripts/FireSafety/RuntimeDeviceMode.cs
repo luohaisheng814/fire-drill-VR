@@ -125,7 +125,8 @@ namespace FireSafety
 
         /// <summary>
         /// 第 31 轮：给玩家看的「为什么手柄没反应」提示。
-        /// 只有真的会让人误判的情况才返回非空：没进入 XR、或进了 XR 但手柄没识别。
+        /// 第 54 轮：桌面模式是受支持的正式输入方式，不再把「没有进入 XR」当成故障横幅；
+        /// 只有确实在头显路径里、却没识别到手柄时才提示。
         /// </summary>
         public string Guidance
         {
@@ -142,12 +143,8 @@ namespace FireSafety
                 return "";
             }
 
-            // 桌面/模拟器：Unity 没有 XR 会话，手柄按键根本不会进游戏
-            if (active)
-                return "";
-
-            return "Unity 没有进入 XR（isDeviceActive=false）：头显里若显示电脑桌面，那是「虚拟显示屏/远程桌面」，手柄按键不会进游戏。" +
-                   "请退出桌面视图、回到 Link 首页，再按 F6（或点右下角按钮）重试。";
+            // 桌面 / XR 模拟器：键鼠或模拟器输入本来就是正常路径，不显示「Unity 没进入 XR」横幅。
+            return "";
         }
 
         public static string KindLabel(DeviceKind kind)

@@ -137,7 +137,7 @@ namespace FireSafety
         public OperationCase operationCase = OperationCase.Incipient;
         [Tooltip("第 48 轮：墙上的手动火灾报警按钮（按下后按身份/情形进入疏散或灭火分支）")]
         public AlarmCallButton alarmButton;
-        [Tooltip("第 49 轮：场上所有壁挂手动报警按钮（每个墙面一个，按任意一个都算报警）")]
+        [Tooltip("第 49 轮：场上所有壁挂手动报警按钮（第 54 轮扩为 5 个点，按任意一个都算报警）")]
         public AlarmCallButton[] alarmButtons = new AlarmCallButton[0];
         /// <summary>第 48 轮：玩家是否已按下手动报警按钮。</summary>
         public bool AlarmPressed { get; private set; }
