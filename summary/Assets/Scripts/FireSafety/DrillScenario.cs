@@ -94,6 +94,8 @@ namespace FireSafety
         [Header("流程引用（留空自动查找）")]
         public StartScreen startScreen;
         public StageTwoFlow stageTwo;
+        [Tooltip("第 55 轮：纸张档案双路线随机火情（留空自动查找）")]
+        public PaperRouteScenario paperRoute;
         public StageOneCompletePanel stagePanel;
         public GuidanceArrows arrows;
         public DrillCountdown countdown;
@@ -217,6 +219,7 @@ namespace FireSafety
         {
             if (startScreen == null) startScreen = FindObjectOfType<StartScreen>();
             if (stageTwo == null) stageTwo = FindObjectOfType<StageTwoFlow>();
+            if (paperRoute == null) paperRoute = FindObjectOfType<PaperRouteScenario>(true);
             if (stagePanel == null) stagePanel = FindObjectOfType<StageOneCompletePanel>();
             if (arrows == null) arrows = FindObjectOfType<GuidanceArrows>();
             if (countdown == null) countdown = FindObjectOfType<DrillCountdown>();
@@ -431,6 +434,11 @@ namespace FireSafety
             }
 
             LastSpawnIndex = forceSpawn >= 0 ? forceSpawn : PickSpawnIndex();
+
+            // 第 55 轮：正式演练每次开始时为纸张情景抽取“哪条路线起火 + 火势阶段”。
+            // 火源本身要等纸张桌面火灭、进入第 2 阶段才点燃，避免开局同时出现两团主火。
+            if (paperRoute == null) paperRoute = FindObjectOfType<PaperRouteScenario>(true);
+            if (paperRoute != null) paperRoute.PrepareForFormalRun();
 
             // 从操作演练切过来时，玩家手上可能还举着 Extinguisher01：先放下并归位，
             // 否则它会被一起传送到出生点，正对镜头挡住设备火与烟雾（玩家视角实测）。

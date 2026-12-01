@@ -74,6 +74,8 @@ namespace FireSafety
         public bool skipEvacuation = false;
         [Tooltip("头显提示条（留空自动查找）")]
         public VRDrillHud hud;
+        [Tooltip("第 55 轮：纸张档案情景的双路线随机火情导演（留空自动查找）")]
+        public PaperRouteScenario paperRoute;
 
         [Header("事件")]
         public UnityEvent onStageTwoBegin = new UnityEvent();
@@ -135,6 +137,7 @@ namespace FireSafety
             if (countdown == null) countdown = FindObjectOfType<DrillCountdown>();
             if (endingScreen == null) endingScreen = FindObjectOfType<EndingScreen>();
             if (hud == null) hud = FindObjectOfType<VRDrillHud>();
+            if (paperRoute == null) paperRoute = FindObjectOfType<PaperRouteScenario>(true);
             if (player == null && Camera.main != null) player = Camera.main.transform;
         }
 
@@ -211,11 +214,30 @@ namespace FireSafety
             if (smoke != null && useSmoke) smoke.Begin();
             if (arrows != null) arrows.BeginLobbyGuidance();
 
+            // 第 55 轮：纸张档案情景走“双路线随机火情”而不是原来的门火/直冲出口。
+            if (paperRoute != null && paperRoute.IsPaperScenario)
+            {
+                paperRoute.BeginRoutePhase(true);
+                onStageTwoBegin?.Invoke();
+                Debug.Log("[Stage2] 纸张档案：报警后直接撤离，进入双路线火情判定。");
+                return;
+            }
+
             Hint(exitFirePresent
                 ? "已报警：火势已发展，不要尝试灭火——低姿沿安全出口撤离；出口门前有火，灭掉它再开门"
                 : "已报警：火势已发展，不要尝试灭火——转身朝东侧「安全出口」，低姿跟着地面黄色主线或青色备用线撤离；门前无火，右击门扇直接开门", true);
             onStageTwoBegin?.Invoke();
             Debug.Log("[Stage2] 报警后直接撤离（exitFirePresent=" + exitFirePresent + "）。");
+        }
+
+        /// <summary>探针专用：只把阶段状态复位到「撤离中」，不点火、不解锁，便于逐分支验收。</summary>
+        public void ResetStageForProbe()
+        {
+            CurrentStage = Stage.Evacuating;
+            _warnedStandingAtLobby = false;
+            SmokeExposureSeconds = 0f;
+            SmokeWarnings = 0;
+            _smokeTimer = 0f;
         }
 
         /// <summary>① 阶段一完成面板点「继续往下」时调用。</summary>
@@ -232,8 +254,18 @@ namespace FireSafety
 
             // 第 25 轮：纸张 / 茶水间两套情景按「就近原则」跳过第 2 阶段——
             // 第一阶段的火一灭，直接把火升在安全出口门前，箭头改为直指出口门。
+            // 第 55 轮：纸张档案改为“先判定双路线火情”，不再直接把火升在出口门前。
             if (skipEvacuation)
             {
+                if (paperRoute != null && paperRoute.IsPaperScenario)
+                {
+                    if (arrows != null) arrows.StopGuidance();
+                    paperRoute.BeginRoutePhase(false);
+                    onStageTwoBegin?.Invoke();
+                    Debug.Log("[Stage2] 纸张档案：进入双路线火情判定（初起可灭火 / 已蔓延改道）。");
+                    return;
+                }
+
                 if (arrows != null) arrows.BeginExitGuidance();
                 Hint(exitFirePresent
                     ? "本情景就近撤离：直接前往「安全出口」门，门前已复燃——灭掉它就能开门"
@@ -407,6 +439,21 @@ namespace FireSafety
             Hint("出口前没有火焰：走近安全出口，右击门扇把门打开，走出门到集合点", true);
             onExitOpened?.Invoke();
             Debug.Log("[Stage2] 出口门前无火：已解锁但门仍关闭，等待玩家右击开门。");
+        }
+
+        /// <summary>
+        /// 第 55 轮：纸张双路线火情专用解锁。只解锁门，不自动开门；路线引导由 PaperRouteScenario 接管。
+        /// </summary>
+        public void OpenExitForPaperRoute(string hint)
+        {
+            if (CurrentStage == Stage.ExitOpen || CurrentStage == Stage.Done) return;
+            CurrentStage = Stage.ExitOpen;
+            _warnedStandingAtLobby = false;
+            if (smoke != null) smoke.Stop();
+            if (exitDoor != null) exitDoor.UnlockSilently();
+            if (!string.IsNullOrEmpty(hint)) Hint(hint, true);
+            onExitOpened?.Invoke();
+            Debug.Log("[Stage2] 纸张路线：安全出口已解锁但仍关闭，等待玩家到门口右击开门。");
         }
 
         /// <summary>③ 门前复燃火源扑灭 → 解锁出口门。</summary>

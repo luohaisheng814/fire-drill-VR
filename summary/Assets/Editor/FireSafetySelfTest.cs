@@ -79,6 +79,8 @@ namespace FireSafety.EditorTools
             TestRound53Changes();
             Debug.Log("[TEST] >> 第54轮 茶水间报警器 / 简体墙面字样 / 纸张区报警点");
             TestRound54Changes();
+            Debug.Log("[TEST] >> 第55轮 纸张双路线 / 随机火情 / 初起蔓延判定 / 角色分支");
+            TestRound55Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -2820,6 +2822,70 @@ namespace FireSafety.EditorTools
             Check("第50轮：" + fireName + " 至少 " + minFlames + " 簇装饰火", flames >= minFlames, "flames=" + flames);
             Check("第50轮：" + fireName + " 至少 " + minSmokes + " 股装饰烟", smokes >= minSmokes, "smokes=" + smokes);
             Check("第50轮：" + fireName + " 只有一个火源组件", sources == 1, "sources=" + sources);
+        }
+
+        static void TestRound55Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            var route = UnityEngine.Object.FindFirstObjectByType<PaperRouteScenario>(FindObjectsInactive.Include);
+            Check("第55轮：场景中存在 PaperRouteScenario", route != null);
+            if (route == null) return;
+
+            Check("第55轮：路线数组为两条", route.routeFires != null && route.routeFires.Length == 2
+                && route.routeSmokes != null && route.routeSmokes.Length == 2
+                && route.routePoints != null && route.routePoints.Length == 2
+                && route.routeBlockers != null && route.routeBlockers.Length == 2);
+            Check("第55轮：两条路线锚点已装配", route.doorRouteAnchors != null && route.doorRouteAnchors.Length >= 3
+                && route.bypassRouteAnchors != null && route.bypassRouteAnchors.Length >= 2
+                && route.splitPoint != null);
+            Check("第55轮：两条路线火源均已关闭为未点燃（startUnlit）",
+                route.routeFires[0] != null && route.routeFires[0].startUnlit
+                && route.routeFires[1] != null && route.routeFires[1].startUnlit);
+            Check("第55轮：两条路线火源都位于真实分叉上",
+                Vector3.Distance(route.routeFires[0].transform.position, new Vector3(2.15f, 0.04f, -0.55f)) < 0.05f
+                && Vector3.Distance(route.routeFires[1].transform.position, new Vector3(-2.35f, 0.04f, -0.45f)) < 0.05f);
+            Check("第55轮：路线灭火点已装配且默认隐藏",
+                route.routePoints[0] != null && route.routePoints[1] != null
+                && !route.routePoints[0].gameObject.activeSelf && !route.routePoints[1].gameObject.activeSelf);
+            Check("第55轮：路线实体阻挡默认关闭",
+                route.routeBlockers[0] != null && route.routeBlockers[1] != null
+                && !route.routeBlockers[0].enabled && !route.routeBlockers[1].enabled);
+            Check("第55轮：专用灭火器为 04 号干粉瓶并记录归位点",
+                route.routeExtinguisher != null && route.routeExtinguisher.name == "Extinguisher04"
+                && route.routeExtinguisherHome != null && route.routeExtinguisherStand != null);
+            Check("第55轮：路线状态牌是中文/韩文世界空间文字",
+                route.doorSignText != null && route.bypassSignText != null
+                && route.doorSignText.text.Contains("路线 1") && route.bypassSignText.text.Contains("路线 2"));
+
+            var flow = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>();
+            var drill = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
+            Check("第55轮：StageTwoFlow 已接管纸张路线导演", flow != null && flow.paperRoute == route);
+            Check("第55轮：DrillScenario 已引用纸张路线导演", drill != null && drill.paperRoute == route);
+
+            Check("第55轮：判定初起（75 s / 0.55 ㎡ / 1.92 m）",
+                route.JudgeFireStage(75f, 0.55f, 1.92f) == PaperRouteScenario.FireStage.Incipient);
+            Check("第55轮：判定已蔓延（330 s / 3.05 ㎡ / 1.03 m）",
+                route.JudgeFireStage(330f, 3.05f, 1.03f) == PaperRouteScenario.FireStage.Developed);
+            Check("第55轮：判定边界——时间到 240 s 即蔓延",
+                route.JudgeFireStage(240f, 0.4f, 1.9f) == PaperRouteScenario.FireStage.Developed);
+            Check("第55轮：判定边界——面积到 1.5 ㎡ 即蔓延",
+                route.JudgeFireStage(100f, 1.5f, 1.9f) == PaperRouteScenario.FireStage.Developed);
+            Check("第55轮：判定边界——烟层低到 1.25 m 即蔓延",
+                route.JudgeFireStage(100f, 0.6f, 1.25f) == PaperRouteScenario.FireStage.Developed);
+
+            var doorLine = GameObject.Find("PaperRouteLine_Door");
+            var bypassLine = GameObject.Find("PaperRouteLine_Bypass");
+            Check("第55轮：经门路线地面线已生成", doorLine != null && doorLine.transform.childCount >= 10,
+                doorLine != null ? "dash=" + doorLine.transform.childCount : "null");
+            Check("第55轮：绕行路线地面线已生成", bypassLine != null && bypassLine.transform.childCount >= 8,
+                bypassLine != null ? "dash=" + bypassLine.transform.childCount : "null");
+            var plaque = GameObject.Find("PaperRouteKnowledgePlaque");
+            Check("第55轮：路线知识牌包含韩国消防官方口径",
+                plaque != null && plaque.GetComponentInChildren<Text>(true) != null
+                && plaque.GetComponentInChildren<Text>(true).text.Contains("初期灭火"), "初期灭火 · 先判断再行动");
         }
 
         static void TestVrConfiguration()

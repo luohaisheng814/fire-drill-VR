@@ -130,11 +130,18 @@ namespace FireSafety
         Material _arrowMat;
         Material _altArrowMat;
         bool _collected;
-        readonly Vector3[] _path = new Vector3[4];
+        readonly Vector3[] _path = new Vector3[8];
         readonly Vector3[] _altPath = new Vector3[8];
+        readonly Vector3[] _forcedMainPath = new Vector3[8];
+        readonly Vector3[] _forcedAltPath = new Vector3[8];
         readonly Collider[] _probeHits = new Collider[32];
         int _pathCount;
         int _altPathCount;
+        int _forcedMainCount;
+        int _forcedAltCount;
+        bool _forcedMainActive;
+        bool _forcedAltActive;
+        Transform _focusTarget;
 
         private void Awake()
         {
@@ -177,6 +184,7 @@ namespace FireSafety
                 return;
             }
             Active = true;
+            _focusTarget = null;
             SetArrowsVisible(true);
             SetArrowScale(1f);
             SetSignVisible(false);
@@ -194,6 +202,7 @@ namespace FireSafety
             }
             LobbyMode = true;
             ExitMode = false;
+            _focusTarget = null;
             Active = true;
             SetArrowsVisible(true);
             SetArrowScale(stage2ArrowScale);
@@ -211,11 +220,64 @@ namespace FireSafety
             }
             ExitMode = true;
             LobbyMode = false;
+            _focusTarget = null;
             Active = true;
             SetArrowsVisible(true);
             SetArrowScale(stage2ArrowScale);
             onGuidanceStarted?.Invoke();
             Debug.Log("[Arrows] 第 3 阶段引导箭头已启动，指向安全出口。");
+        }
+
+        /// <summary>第 55 轮：引导到指定目标（路线灭火点 / 路线灭火器），而不是“最近灭火器”。</summary>
+        public void BeginTargetGuidance(Transform target)
+        {
+            if (target == null) return;
+            _focusTarget = target;
+            ExitMode = false;
+            LobbyMode = false;
+            Active = true;
+            SetArrowsVisible(true);
+            SetArrowScale(1f);
+            SetSignVisible(false);
+            onGuidanceStarted?.Invoke();
+            Debug.Log("[Arrows] 已切换为目标引导：" + target.name);
+        }
+
+        /// <summary>第 55 轮：用显式锚点覆盖动态寻路，保证箭头沿“经门 / 绕行”真实路线走。</summary>
+        public void SetForcedRoute(Vector3[] points)
+        {
+            _forcedMainCount = 0;
+            _forcedMainActive = points != null && points.Length >= 2;
+            if (!_forcedMainActive) return;
+            int n = Mathf.Min(points.Length, _forcedMainPath.Length);
+            for (int i = 0; i < n; i++) _forcedMainPath[i] = points[i];
+            _forcedMainCount = n;
+            ExitMode = true;
+            LobbyMode = false;
+            _focusTarget = null;
+            Active = true;
+            SetArrowsVisible(true);
+            SetArrowScale(stage2ArrowScale);
+            SetSignVisible(false);
+        }
+
+        public void SetForcedAlternateRoute(Vector3[] points)
+        {
+            _forcedAltCount = 0;
+            _forcedAltActive = points != null && points.Length >= 2;
+            if (!_forcedAltActive) return;
+            int n = Mathf.Min(points.Length, _forcedAltPath.Length);
+            for (int i = 0; i < n; i++) _forcedAltPath[i] = points[i];
+            _forcedAltCount = n;
+        }
+
+        public void ClearForcedRoute()
+        {
+            _forcedMainActive = false;
+            _forcedAltActive = false;
+            _forcedMainCount = 0;
+            _forcedAltCount = 0;
+            _focusTarget = null;
         }
 
         /// <summary>停止并隐藏引导箭头。</summary>
@@ -240,9 +302,11 @@ namespace FireSafety
                 if (p) _player = p.transform;
             }
 
-            Transform target = ExitMode && exitTarget != null
-                ? exitTarget
-                : (LobbyMode ? lobbyTarget : PickNearestActiveTarget());
+            Transform target = _focusTarget != null
+                ? _focusTarget
+                : (ExitMode && exitTarget != null
+                    ? exitTarget
+                    : (LobbyMode ? lobbyTarget : PickNearestActiveTarget()));
             if (target == null)
             {
                 StopGuidance();
@@ -257,8 +321,9 @@ namespace FireSafety
             dir.y = 0f;
             float dist = dir.magnitude;
 
-            float arriveThreshold = ExitMode ? exitArriveDistance
-                : (LobbyMode ? lobbyArriveDistance : 0.4f);
+            float arriveThreshold = _focusTarget != null ? 0.45f
+                : (ExitMode ? exitArriveDistance
+                    : (LobbyMode ? lobbyArriveDistance : 0.4f));
             if (dist < arriveThreshold)
             {
                 StopGuidance();
@@ -268,19 +333,56 @@ namespace FireSafety
             dir.Normalize();
 
             // 浓烟中：目标前方立一块始终朝玩家的大号「安全出口 →」标识
-            if (LobbyMode || ExitMode)
+            if (_focusTarget == null && (LobbyMode || ExitMode))
                 PlaceSign(target, playerPos);
             else
                 SetSignVisible(false);
 
             // 第 36 轮：先算一条从玩家到目标的可行路径，直线被桌/墙挡住时自动绕行，
             // 再把箭头沿折线等距铺开；玩家从大厅、茶水间或门口侧面来都能得到正确朝向。
-            BuildPath(flatPlayer, flatTarget);
+            // 第 55 轮：纸张双路线用显式锚点覆盖动态寻路，箭头必须沿真实“经门 / 绕行”路线。
+            if (_forcedMainActive && _forcedMainCount >= 2)
+                BuildForcedPath(flatPlayer);
+            else
+                BuildPath(flatPlayer, flatTarget);
             PlaceArrowsAlongPath();
 
             // 第 51 轮：第 2/3 阶段再铺一条独立绕行的青色备用路线。
-            BuildAlternatePath(flatPlayer, flatTarget);
+            if (_forcedAltActive && _forcedAltCount >= 2)
+                BuildForcedAlternatePath(flatPlayer);
+            else
+                BuildAlternatePath(flatPlayer, flatTarget);
             PlaceAlternateArrows();
+        }
+
+        void BuildForcedPath(Vector3 start)
+        {
+            _pathCount = 0;
+            UsingDetour = true;
+            AvoidingFire = true;
+            _path[_pathCount++] = start;
+            for (int i = 0; i < _forcedMainCount && _pathCount < _path.Length; i++)
+            {
+                Vector3 p = _forcedMainPath[i];
+                p.y = floorY;
+                if (i == 0 && Vector3.Distance(start, p) < 0.35f) continue;
+                _path[_pathCount++] = p;
+            }
+            if (_pathCount < 2) _path[_pathCount++] = start + Vector3.forward * 0.5f;
+        }
+
+        void BuildForcedAlternatePath(Vector3 start)
+        {
+            _altPathCount = 0;
+            AlternateAvoidingFire = true;
+            _altPath[_altPathCount++] = start;
+            for (int i = 0; i < _forcedAltCount && _altPathCount < _altPath.Length; i++)
+            {
+                Vector3 p = _forcedAltPath[i];
+                p.y = floorY;
+                if (i == 0 && Vector3.Distance(start, p) < 0.35f) continue;
+                _altPath[_altPathCount++] = p;
+            }
         }
 
         void BuildPath(Vector3 start, Vector3 end)

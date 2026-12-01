@@ -137,6 +137,9 @@ namespace FireSafety.EditorTools
             // 11. 第 41 轮：语言选择页 / 事前教育 10 题 / 情景专属知识板 / 手动报警按钮 / 7 步流程编排
             SetupRound41(rightHand);
 
+            // 11.5 第 55 轮：纸张档案情景的双路线随机火情（经门 / 绕行、初起 / 已蔓延）
+            SetupPaperRoutes();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -3816,6 +3819,368 @@ namespace FireSafety.EditorTools
             AssetDatabase.SaveAssets();
             return r;
         }
+
+        // ================================================================
+        // 第 55 轮：纸张档案情景的双路线随机火情
+        // ================================================================
+        static void SetupPaperRoutes()
+        {
+            var template = GameObject.Find("BaseFire000");
+            var root = GameObject.Find("PaperRouteScenario");
+            if (root == null) root = new GameObject("PaperRouteScenario");
+            var route = root.GetComponent<PaperRouteScenario>();
+            if (route == null) route = root.AddComponent<PaperRouteScenario>();
+
+            route.scenario = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
+            route.stageTwo = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>();
+            route.arrows = UnityEngine.Object.FindFirstObjectByType<GuidanceArrows>();
+            route.roomDoor = UnityEngine.Object.FindFirstObjectByType<RoomDoor>();
+            route.exitDoor = UnityEngine.Object.FindFirstObjectByType<ExitDoor>();
+
+            var anchors = GameObject.Find("PaperRouteAnchors");
+            if (anchors == null) anchors = new GameObject("PaperRouteAnchors");
+
+            route.splitPoint = EnsurePaperRouteAnchor(anchors.transform, "PaperRouteSplit",
+                new Vector3(-2.40f, 0.02f, -2.55f));
+            route.doorRouteAnchors = new[]
+            {
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteDoor_1", new Vector3(2.15f, 0.02f, -1.55f)),
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteDoor_2", new Vector3(2.15f, 0.02f, -0.50f)),
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteDoor_3", new Vector3(2.15f, 0.02f, 0.65f)),
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteDoor_4", new Vector3(4.85f, 0.02f, 1.00f))
+            };
+            route.bypassRouteAnchors = new[]
+            {
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteBypass_1", new Vector3(-2.35f, 0.02f, -0.55f)),
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteBypass_2", new Vector3(-2.35f, 0.02f, 0.60f)),
+                EnsurePaperRouteAnchor(anchors.transform, "PaperRouteBypass_3", new Vector3(2.00f, 0.02f, 1.30f))
+            };
+
+            var doorFirePos = new Vector3(2.15f, 0.04f, -0.55f);
+            var bypassFirePos = new Vector3(-2.35f, 0.04f, -0.45f);
+            var doorFire = EnsureScenarioFire("PaperRouteFire_Door", doorFirePos, template, 0.30f,
+                "门边堆放的纸箱正在燃烧！这是 A 类固体火灾，也是疏散通道上的障碍物");
+            var bypassFire = EnsureScenarioFire("PaperRouteFire_Bypass", bypassFirePos, template, 0.30f,
+                "绕行通道上的废纸正在燃烧！这是 A 类固体火灾，也是疏散通道上的障碍物");
+            SetupRouteFireStory(doorFire.transform, "门边废纸箱");
+            SetupRouteFireStory(bypassFire.transform, "通道废纸");
+
+            var doorSmoke = EnsureScenarioSmoke("PaperRouteSmoke_Door",
+                doorFirePos + new Vector3(0f, 0.95f, 0f), new Color(0.26f, 0.26f, 0.28f, 0.72f), 9f);
+            var bypassSmoke = EnsureScenarioSmoke("PaperRouteSmoke_Bypass",
+                bypassFirePos + new Vector3(0f, 0.95f, 0f), new Color(0.26f, 0.26f, 0.28f, 0.72f), 9f);
+            doorSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            bypassSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var doorPointT = EnsureExtinguishPoint("ExtinguishPoint_PaperRoute_Door",
+                new Vector3(2.15f, 0.02f, -2.35f), doorFire);
+            var bypassPointT = EnsureExtinguishPoint("ExtinguishPoint_PaperRoute_Bypass",
+                new Vector3(-2.35f, 0.02f, -2.35f), bypassFire);
+            var doorPoint = doorPointT.GetComponent<ExtinguishPoint>();
+            var bypassPoint = bypassPointT.GetComponent<ExtinguishPoint>();
+            doorPoint.gameObject.SetActive(false);
+            bypassPoint.gameObject.SetActive(false);
+
+            var doorBlocker = EnsurePaperRouteBlocker("PaperRouteBlocker_Door",
+                new Vector3(2.15f, 1.10f, -0.55f), new Vector3(1.70f, 2.20f, 0.46f));
+            var bypassBlocker = EnsurePaperRouteBlocker("PaperRouteBlocker_Bypass",
+                new Vector3(-2.35f, 1.10f, -0.45f), new Vector3(1.55f, 2.20f, 0.42f));
+            doorBlocker.enabled = false;
+            bypassBlocker.enabled = false;
+
+            route.routeFires = new[] { doorFire, bypassFire };
+            route.routeSmokes = new[] { doorSmoke, bypassSmoke };
+            route.routePoints = new[] { doorPoint, bypassPoint };
+            route.routeBlockers = new[] { doorBlocker, bypassBlocker };
+
+            var ext04 = GameObject.Find("Extinguisher04");
+            if (ext04 != null)
+            {
+                route.routeExtinguisher = ext04.GetComponent<Extinguisher>();
+                var home = EnsurePaperRouteAnchor(anchors.transform, "Extinguisher04_Home",
+                    new Vector3(ext04.transform.position.x, ext04.transform.position.y, ext04.transform.position.z));
+                home.rotation = ext04.transform.rotation;
+                route.routeExtinguisherHome = home;
+            }
+
+            var stand = GameObject.Find("Extinguisher04_RouteStand");
+            if (stand == null) stand = new GameObject("Extinguisher04_RouteStand");
+            stand.transform.position = new Vector3(-0.55f, 0.75f, -2.55f);
+            stand.transform.rotation = Quaternion.identity;
+            EnsureRouteExtinguisherStand(stand.transform);
+            route.routeExtinguisherStand = stand.transform;
+
+            var doorSign = BuildPaperRouteSign("PaperRouteSign_Door",
+                new Vector3(2.95f, 0f, -1.62f), 0f, new Color(1f, 0.74f, 0.12f), "路线 1 · 经门直达");
+            var bypassSign = BuildPaperRouteSign("PaperRouteSign_Bypass",
+                new Vector3(-3.05f, 0f, -1.62f), 0f, new Color(0.10f, 0.82f, 0.96f), "路线 2 · 绕行通道");
+            route.doorSignText = doorSign;
+            route.bypassSignText = bypassSign;
+
+            // 知识牌放在纸张区出口与分叉之间的西侧空位，避开 z=-4 的短墙与两条撤离路线。
+            BuildPaperRouteKnowledgePlaque(new Vector3(-1.40f, 0f, -3.55f));
+            BuildPaperRouteDashes("PaperRouteLine_Door", new[]
+            {
+                new Vector3(-2.40f, 0.02f, -2.55f),
+                new Vector3(2.15f, 0.02f, -1.55f),
+                new Vector3(2.15f, 0.02f, -0.50f),
+                new Vector3(2.15f, 0.02f, 0.65f),
+                new Vector3(4.85f, 0.02f, 1.00f),
+                new Vector3(5.25f, 0.02f, 1.02f)
+            }, new Color(1f, 0.72f, 0.10f), "PaperRouteDoorLine");
+            BuildPaperRouteDashes("PaperRouteLine_Bypass", new[]
+            {
+                new Vector3(-2.40f, 0.02f, -2.55f),
+                new Vector3(-2.35f, 0.02f, -0.55f),
+                new Vector3(-2.35f, 0.02f, 0.60f),
+                new Vector3(2.00f, 0.02f, 1.30f),
+                new Vector3(5.25f, 0.02f, 1.02f)
+            }, new Color(0.10f, 0.82f, 0.96f), "PaperRouteBypassLine");
+
+            var lobby = GameObject.Find("LobbyGlobalSmoke");
+            if (lobby != null)
+            {
+                var lz = lobby.GetComponent<SmokeZone>();
+                if (lz != null)
+                {
+                    var old = lz.followFires ?? new FireSource[0];
+                    var merged = new FireSource[old.Length + 2];
+                    for (int i = 0; i < old.Length; i++) merged[i] = old[i];
+                    merged[old.Length] = doorFire;
+                    merged[old.Length + 1] = bypassFire;
+                    lz.followFires = merged;
+                }
+            }
+
+            var flow = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>();
+            if (flow != null) flow.scenario = route.scenario;
+            if (route.scenario != null) route.scenario.paperRoute = route;
+            if (route.stageTwo != null) route.stageTwo.paperRoute = route;
+
+            EditorUtility.SetDirty(root);
+            Debug.Log("[Setup] ✔ 第 55 轮纸张双路线：路线1经门=" + doorFirePos.ToString("F2")
+                      + "，路线2绕行=" + bypassFirePos.ToString("F2")
+                      + "，专用干粉瓶=" + (route.routeExtinguisher != null ? route.routeExtinguisher.name : "null")
+                      + "，路径线=2 条");
+        }
+
+        static Transform EnsurePaperRouteAnchor(Transform parent, string name, Vector3 pos)
+        {
+            var go = parent.Find(name);
+            if (go == null)
+            {
+                go = new GameObject(name).transform;
+                go.SetParent(parent, false);
+            }
+            go.position = pos;
+            go.rotation = Quaternion.identity;
+            return go;
+        }
+
+        static BoxCollider EnsurePaperRouteBlocker(string name, Vector3 center, Vector3 size)
+        {
+            var go = GameObject.Find(name);
+            if (go == null) go = new GameObject(name);
+            go.transform.position = center;
+            var box = go.GetComponent<BoxCollider>();
+            if (box == null) box = go.AddComponent<BoxCollider>();
+            box.center = Vector3.zero;
+            box.size = size;
+            box.enabled = false;
+            return box;
+        }
+
+        static void EnsureRouteExtinguisherStand(Transform root)
+        {
+            for (int i = root.childCount - 1; i >= 0; i--)
+                UnityEngine.Object.DestroyImmediate(root.GetChild(i).gameObject);
+
+            var shelf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shelf.name = "Shelf";
+            shelf.transform.SetParent(root, false);
+            shelf.transform.localPosition = new Vector3(0f, -0.16f, 0f);
+            shelf.transform.localScale = new Vector3(0.48f, 0.05f, 0.34f);
+            UnityEngine.Object.DestroyImmediate(shelf.GetComponent<Collider>());
+            Tint(shelf, new Color(0.28f, 0.30f, 0.32f));
+
+            var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            post.name = "Post";
+            post.transform.SetParent(root, false);
+            post.transform.localPosition = new Vector3(0f, -0.43f, 0.02f);
+            post.transform.localScale = new Vector3(0.08f, 0.86f, 0.08f);
+            UnityEngine.Object.DestroyImmediate(post.GetComponent<Collider>());
+            Tint(post, new Color(0.28f, 0.30f, 0.32f));
+
+            var foot = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            foot.name = "Foot";
+            foot.transform.SetParent(root, false);
+            foot.transform.localPosition = new Vector3(0f, -0.74f, 0f);
+            foot.transform.localScale = new Vector3(0.52f, 0.05f, 0.38f);
+            UnityEngine.Object.DestroyImmediate(foot.GetComponent<Collider>());
+            Tint(foot, new Color(0.20f, 0.21f, 0.23f));
+        }
+
+        static void SetupRouteFireStory(Transform fire, string label)
+        {
+            if (fire == null) return;
+            var old = fire.Find("Story");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            var story = new GameObject("Story").transform;
+            story.SetParent(fire, false);
+            story.localPosition = Vector3.zero;
+
+            var cardboard = EnsureSetupMaterial("Assets/Materials/RouteCardboardMat.mat",
+                new Color(0.46f, 0.29f, 0.13f), 0.15f);
+            var paper = EnsureSetupMaterial("Assets/Materials/RouteCharPaperMat.mat",
+                new Color(0.80f, 0.76f, 0.63f), 0.10f);
+            for (int i = 0; i < 2; i++)
+            {
+                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                box.name = "RouteBox_" + i;
+                box.transform.SetParent(story, false);
+                box.transform.localPosition = new Vector3(i == 0 ? -0.36f : 0.34f, 0.10f, i == 0 ? 0.10f : -0.08f);
+                box.transform.localRotation = Quaternion.Euler(0f, 8f + i * 18f, 0f);
+                box.transform.localScale = new Vector3(0.68f, 0.16f, 0.46f);
+                UnityEngine.Object.DestroyImmediate(box.GetComponent<Collider>());
+                box.GetComponent<Renderer>().sharedMaterial = cardboard;
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                sheet.name = "RoutePaper_" + i;
+                sheet.transform.SetParent(story, false);
+                sheet.transform.localPosition = new Vector3(-0.28f + i * 0.28f, 0.035f, 0.28f);
+                sheet.transform.localRotation = Quaternion.Euler(0f, 12f + i * 23f, 0f);
+                sheet.transform.localScale = new Vector3(0.40f, 0.012f, 0.28f);
+                UnityEngine.Object.DestroyImmediate(sheet.GetComponent<Collider>());
+                sheet.GetComponent<Renderer>().sharedMaterial = paper;
+            }
+        }
+
+        static void BuildPaperRouteDashes(string name, Vector3[] points, Color color, string materialName)
+        {
+            var old = GameObject.Find(name);
+            if (old != null) UnityEngine.Object.DestroyImmediate(old);
+            var root = new GameObject(name);
+            var mat = EnsureSetupMaterial("Assets/Materials/" + materialName + ".mat", color, 0.25f, color * 0.65f);
+            for (int s = 0; s < points.Length - 1; s++)
+            {
+                Vector3 a = points[s];
+                Vector3 b = points[s + 1];
+                a.y = 0.022f; b.y = 0.022f;
+                Vector3 d = b - a;
+                float len = d.magnitude;
+                if (len < 0.2f) continue;
+                d /= len;
+                int count = Mathf.Max(1, Mathf.FloorToInt(len / 0.72f));
+                for (int i = 0; i < count; i++)
+                {
+                    float t = (i + 0.5f) / count;
+                    var dash = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    dash.name = name + "_Dash";
+                    dash.transform.SetParent(root.transform, false);
+                    dash.transform.position = a + d * (len * t);
+                    dash.transform.rotation = Quaternion.LookRotation(d, Vector3.up);
+                    dash.transform.localScale = new Vector3(0.38f, 0.012f, 0.10f);
+                    UnityEngine.Object.DestroyImmediate(dash.GetComponent<Collider>());
+                    dash.GetComponent<Renderer>().sharedMaterial = mat;
+                }
+            }
+        }
+
+        static Text BuildPaperRouteSign(string name, Vector3 pos, float yaw, Color accent, string initialText)
+        {
+            // 路线牌抬到 1.86 m 并缩到 0.92×0.54 m：玩家低头看火/出口时不会被整块牌子挡住。
+            return BuildPaperRouteBoard(name, pos, yaw, accent, 0.92f, 0.54f, 42, true, initialText, 1.86f, 1.80f);
+        }
+
+        static Text BuildPaperRouteBoard(string name, Vector3 pos, float yaw, Color accent,
+            float width, float height, int fontSize, bool withPole, string initialText,
+            float centerY = 1.42f, float postHeight = 1.34f)
+        {
+            var old = GameObject.Find(name);
+            if (old != null) UnityEngine.Object.DestroyImmediate(old);
+            var root = new GameObject(name);
+            root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            if (withPole)
+            {
+                var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                post.name = "Post";
+                post.transform.SetParent(root.transform, false);
+                post.transform.localPosition = new Vector3(0f, postHeight * 0.5f, 0f);
+                post.transform.localScale = new Vector3(0.055f, postHeight, 0.055f);
+                UnityEngine.Object.DestroyImmediate(post.GetComponent<Collider>());
+                Tint(post, new Color(0.26f, 0.28f, 0.30f));
+            }
+
+            var border = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            border.name = "Border";
+            border.transform.SetParent(root.transform, false);
+            border.transform.localPosition = new Vector3(0f, centerY, 0f);
+            border.transform.localScale = new Vector3(width, height, 0.045f);
+            UnityEngine.Object.DestroyImmediate(border.GetComponent<Collider>());
+            border.GetComponent<Renderer>().sharedMaterial = EnsureSetupMaterial(
+                "Assets/Materials/PaperRouteSign_" + name + "_Border.mat", accent, 0.2f, accent * 0.4f);
+
+            var face = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            face.name = "Face";
+            face.transform.SetParent(root.transform, false);
+            face.transform.localPosition = new Vector3(0f, centerY, -0.030f);
+            face.transform.localScale = new Vector3(width - 0.07f, height - 0.07f, 0.035f);
+            UnityEngine.Object.DestroyImmediate(face.GetComponent<Collider>());
+            face.GetComponent<Renderer>().sharedMaterial = EnsureSetupMaterial(
+                "Assets/Materials/PaperRouteSignBoard.mat", new Color(0.06f, 0.075f, 0.085f), 0.35f);
+
+            var canvasGo = new GameObject("Text", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvasGo.transform.SetParent(root.transform, false);
+            canvasGo.transform.localPosition = new Vector3(0f, centerY, -0.055f);
+            // 世界空间 Canvas 的正面朝本地 -Z；面板正面也朝 -Z（face 在 z=-0.030）。
+            // 之前再转 180° 会把文字翻到背面，玩家从南侧看到的是镜像字。
+            canvasGo.transform.localRotation = Quaternion.identity;
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.sortingOrder = 280;
+            var rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(1000f, 620f);
+            float s = (width - 0.10f) / 1000f;
+            rt.localScale = new Vector3(s, s, s);
+
+            var textGo = new GameObject("Label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            textGo.transform.SetParent(canvasGo.transform, false);
+            var trt = textGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(28f, 20f);
+            trt.offsetMax = new Vector2(-28f, -20f);
+            var text = textGo.GetComponent<UnityEngine.UI.Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (text.font == null) text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.fontSize = fontSize;
+            text.lineSpacing = 1.0f;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.color = accent;
+            text.raycastTarget = false;
+            text.text = initialText;
+
+            var outline = textGo.AddComponent<UnityEngine.UI.Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            return text;
+        }
+
+        static void BuildPaperRouteKnowledgePlaque(Vector3 pos)
+        {
+            // 立柱式知识牌：牌心 1.42 m，中文短句保证默认字库可读，不出现缺字方块。
+            BuildPaperRouteBoard("PaperRouteKnowledgePlaque", pos, 0f,
+                new Color(0.96f, 0.72f, 0.18f), 0.80f, 0.50f, 26, true,
+                "初期灭火 · 先判断再行动\nABC 干粉 · 火焰未及顶棚才可扑救\n安全出口与楼梯前禁止堆物",
+                1.42f, 1.30f);
+        }
+
 
         static GameObject FindObjectByNameContains(string token)
         {
