@@ -81,6 +81,8 @@ namespace FireSafety.EditorTools
             TestRound54Changes();
             Debug.Log("[TEST] >> 第55轮 纸张双路线 / 随机火情 / 初起蔓延判定 / 角色分支");
             TestRound55Changes();
+            Debug.Log("[TEST] >> 第56轮 请求支援 / 分级危险反馈 / 步骤指引 / 集合点报到结束");
+            TestRound56Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -726,9 +728,10 @@ namespace FireSafety.EditorTools
                 flow.CurrentStage == StageTwoFlow.Stage.ExitOpen && door.IsUnlocked);
             Check("复燃火源扑灭：箭头切到安全出口", arrows.Active && arrows.ExitMode && !arrows.LobbyMode);
 
-            Check("走进安全出口：通关成功", flow.TryEnterExit() && flow.CurrentStage == StageTwoFlow.Stage.Done);
+            Check("走进安全出口：离开建筑（第二阶段推进到 Done）",
+                flow.TryEnterExit() && flow.CurrentStage == StageTwoFlow.Stage.Done);
             Check("通关：出口记录玩家已进入", door.PlayerEntered);
-            Check("通关：结束页弹出且为成功态", ending.IsOpen && ending.IsSuccess);
+            Check("第56轮：穿门不再直接弹结束页（改由集合点报到触发）", !ending.IsOpen);
 
             // ---- 第二阶段重复灭火：备用灭火器的问答必须重置成新 5 题 ----
             {
@@ -2886,6 +2889,122 @@ namespace FireSafety.EditorTools
             Check("第55轮：路线知识牌包含韩国消防官方口径",
                 plaque != null && plaque.GetComponentInChildren<Text>(true) != null
                 && plaque.GetComponentInChildren<Text>(true).text.Contains("初期灭火"), "初期灭火 · 先判断再行动");
+        }
+
+        static void TestRound56Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 请求支援呼叫点（教授「请求帮助」条目：原稿标为未实现）
+            var sign = GameObject.Find("HelpRequestSign");
+            Check("第56轮：场景存在「请求支援」呼叫牌", sign != null);
+            if (sign != null)
+            {
+                var help = sign.GetComponent<HelpRequestPoint>();
+                Check("第56轮：呼叫牌挂了 HelpRequestPoint", help != null);
+                if (help != null)
+                {
+                    Check("第56轮：呼叫牌已绑定牌面（牌面可按下变色）", help.plate != null);
+                    Check("第56轮：呼叫牌已绑定文字（运行时按语言刷新）", help.wallText != null);
+                    Check("第56轮：呼叫牌判定距离 1.8 m / 注视 0.9 s",
+                        Mathf.Approximately(help.engageDistance, 1.8f)
+                        && Mathf.Approximately(help.dwellSeconds, 0.9f));
+                    Check("第56轮：呼叫牌初始未触发", !help.Triggered);
+                }
+                Check("第56轮：呼叫牌立在纸张区分叉旁（不挡两条路线）",
+                    Vector2.Distance(new Vector2(sign.transform.position.x, sign.transform.position.z),
+                                     new Vector2(-3.10f, -2.30f)) < 0.05f);
+            }
+
+            // ② 请求支援的记账链：RequestHelp → HelpRequested / 行为日志 / 事后反馈
+            var flow = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>();
+            Check("第56轮：场景存在 DrillFlowDirector", flow != null);
+            if (flow != null)
+            {
+                int logBefore = flow.BehaviorLog.Count;
+                string rec = flow.RequestHelp(new Vector3(-3.10f, 0f, -2.30f));
+                Check("第56轮：RequestHelp 记为已请求支援", flow.HelpRequested);
+                Check("第56轮：RequestHelp 返回一句话记录", !string.IsNullOrEmpty(rec) && rec.Contains("支援"));
+                Check("第56轮：RequestHelp 写入行为日志", flow.BehaviorLog.Count == logBefore + 1);
+                string rec2 = flow.RequestHelp(new Vector3(-3.10f, 0f, -2.30f));
+                Check("第56轮：重复请求不重复记账", rec2 == rec && flow.BehaviorLog.Count == logBefore + 1);
+
+                // ③ 集合点引导锚点（离开建筑后箭头指向集合点）
+                Check("第56轮：集合点引导锚点已装配", flow.assemblyTarget != null);
+                if (flow.assemblyTarget != null)
+                    Check("第56轮：集合点锚点坐标与 assemblyPoint 一致",
+                        Vector2.Distance(new Vector2(flow.assemblyTarget.position.x, flow.assemblyTarget.position.z),
+                                         new Vector2(flow.assemblyPoint.x, flow.assemblyPoint.z)) < 0.05f);
+            }
+
+            // ④ 出口到广场的接驳地面：没有它，玩家走出出口后会掉出世界（第56轮玩家视角实测）
+            var walk = GameObject.Find("PlazaWalkway");
+            Check("第56轮：出口到广场的接驳地面已存在", walk != null);
+            if (walk != null)
+            {
+                var col = walk.GetComponent<Collider>();
+                Check("第56轮：接驳地面带碰撞体", col != null && col.enabled);
+                var b = col != null ? col.bounds : new Bounds();
+                Check("第56轮：接驳地面覆盖门口(x≈5.25)到广场西缘(x=7.25)",
+                    b.min.x <= 5.10f && b.max.x >= 7.20f, b.min.x.ToString("F2") + "~" + b.max.x.ToString("F2"));
+                Check("第56轮：接驳地面覆盖出口门洞 z 方向",
+                    b.min.z <= 0.0f && b.max.z >= 2.20f, b.min.z.ToString("F2") + "~" + b.max.z.ToString("F2"));
+            }
+
+            // ⑤ 分级危险反馈：三级阈值（注意 / 危险 / 危急）
+            var danger = UnityEngine.Object.FindFirstObjectByType<DangerFeedback>();
+            Check("第56轮：场景挂了 DangerFeedback 分级危险反馈", danger != null);
+            if (danger != null)
+            {
+                Check("第56轮：危险反馈已引用生命值（PlayerVitals）", danger.vitals != null);
+                Check("第56轮：危险反馈初始为「正常」", danger.CurrentTier == DangerFeedback.Tier.Calm);
+                Check("第56轮：烟气/近火 → 注意级",
+                    danger.EvaluateSignals(true, false, 6f, 20, 20) == DangerFeedback.Tier.Caution);
+                Check("第56轮：进入火源危险半径 → 危险级",
+                    danger.EvaluateSignals(false, true, 1.2f, 20, 20) == DangerFeedback.Tier.Warning);
+                Check("第56轮：生命值 ≤60% → 危险级",
+                    danger.EvaluateSignals(false, false, 8f, 11, 20) == DangerFeedback.Tier.Warning);
+                Check("第56轮：生命值 ≤30% → 危急级",
+                    danger.EvaluateSignals(false, false, 8f, 5, 20) == DangerFeedback.Tier.Critical);
+                Check("第56轮：危险反馈文案随等级变化",
+                    !string.IsNullOrEmpty(danger.CurrentMessage) && danger.CurrentMessage.Contains("危急"));
+                danger.ResetFeedback();
+                Check("第56轮：ResetFeedback 回到正常级", danger.CurrentTier == DangerFeedback.Tier.Calm);
+            }
+
+            // ⑤ 操作步骤指引：步骤 n/4 · 现在 ｜ 已遗漏
+            var coach = UnityEngine.Object.FindFirstObjectByType<ExtinguisherCoach>(FindObjectsInactive.Include);
+            Check("第56轮：场景存在灭火器教练（步骤指引来源）", coach != null);
+            if (coach != null)
+            {
+                coach.EvaluateNow(out _, out _);
+                Check("第56轮：步骤指引含「步骤 n/4」与「已遗漏」",
+                    !string.IsNullOrEmpty(coach.StepGuidance)
+                    && coach.StepGuidance.Contains("步骤") && coach.StepGuidance.Contains("已遗漏"),
+                    coach.StepGuidance);
+                Check("第56轮：未持瓶时当前步骤为 1（先拿起灭火器）", coach.CurrentStep == 1);
+            }
+
+            // ⑥ 结束状态：穿门不再直接通关（终点改为集合点报到）
+            var stageTwo = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>();
+            Check("第56轮：StageTwoFlow 仍未接管结束页直出",
+                stageTwo != null && stageTwo.endingScreen != null);
+            var endingSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/EndingScreen.cs");
+            Check("第56轮：EndingScreen 不再监听 exitDoor.onEntered 直接 Show",
+                !endingSrc.Contains("exitDoor.onEntered.AddListener(OnExitDoorEntered)"));
+            var stageSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/StageTwoFlow.cs");
+            Check("第56轮：StageTwoFlow.Complete 不再直接 endingScreen.Show(true)",
+                !stageSrc.Contains("endingScreen.Show(true);"));
+            Check("第56轮：Complete 改为转交集合点报到（BeginEvacuation + assemblyTarget）",
+                stageSrc.Contains("BeginEvacuation") && stageSrc.Contains("assemblyTarget"));
+
+            // ⑦ 玩家可见文案里不再出现「取瓶先答题」的旧门控
+            var deskSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/DesktopDrillInput.cs");
+            Check("第56轮：桌面提示不再写「先答题，再拿起」", !deskSrc.Contains("先答题，再拿起"));
+            var scenSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/DrillScenario.cs");
+            Check("第56轮：情景提示不再写「拿起灭火器答题」", !scenSrc.Contains("拿起灭火器答题"));
         }
 
         static void TestVrConfiguration()

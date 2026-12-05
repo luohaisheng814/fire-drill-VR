@@ -87,12 +87,10 @@ namespace FireSafety
 
         private void Subscribe()
         {
-            // 成功条件已从「到达大厅」改为「穿过安全出口门」：大厅只是第二阶段的检查点
-            if (exitDoor != null)
-            {
-                exitDoor.onEntered.RemoveListener(OnExitDoorEntered);
-                exitDoor.onEntered.AddListener(OnExitDoorEntered);
-            }
+            // 第 56 轮：穿门不再直接弹结束页（教授第 2 部分：终点是「到达集合点 + 报告」）。
+            // 结束页改由 DrillFlowDirector.ReportAtAssembly() 在集合点报到后弹出；
+            // 这里仍保留 exitDoor 字段供自检与场景校验使用，只是不再监听 onEntered。
+            if (exitDoor != null) exitDoor.onEntered.RemoveListener(OnExitDoorEntered);
             if (countdown != null)
             {
                 countdown.onTimeExpired.RemoveListener(OnTimeExpired);
@@ -108,8 +106,10 @@ namespace FireSafety
 
         private void OnExitDoorEntered()
         {
+            // 第 56 轮：穿过安全出口只代表「离开建筑」，还要走到集合点报到才算完成。
+            // 这里不再直接 Show，避免绕过「到达安全地点与报告」这一步。
             if (exitDoor != null && !exitDoor.IsUnlocked) return;
-            Show(true);
+            Debug.Log("[Ending] 已通过安全出口：结束页改由集合点报到触发（DrillFlowDirector.ReportAtAssembly）");
         }
 
         private void OnTimeExpired() => Show(false);

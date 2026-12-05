@@ -140,6 +140,9 @@ namespace FireSafety.EditorTools
             // 11.5 第 55 轮：纸张档案情景的双路线随机火情（经门 / 绕行、初起 / 已蔓延）
             SetupPaperRoutes();
 
+            // 11.6 第 56 轮：请求支援呼叫点 / 分级危险反馈 / 集合点引导锚点
+            SetupRound56();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -164,7 +167,7 @@ namespace FireSafety.EditorTools
             Debug.Log("[Setup] 提示：开始界面玩法说明文字请在场景 StartScreen 的 Instructions 字段修改；"
                       + "灭火器抓握姿态在 ToggleGrab.heldLocalPosition/heldLocalEuler 微调；"
                       + "倒计时时长在 DrillCountdown.durationSeconds 调整（上限 180 秒）。"
-                      + "桌面鼠标操作：右键单击灭火器答题/拿起 / 左键单击拔销 / 左键双击压把 / 右键双击喷射 / P 放下。");
+                      + "桌面鼠标操作：右键单击灭火器拿起 / 左键单击拔销 / 左键双击压把 / 右键双击喷射 / P 放下。");
         }
 
         // ================================================================
@@ -235,7 +238,9 @@ namespace FireSafety.EditorTools
                 drScenario.alarmButtons = new[] { btnN, btnW, btnS, btnE, btnP };
             }
             dir.preTraining = pre;
-            dir.assemblyPoint = new Vector3(10.40f, 0f, 1.35f);
+            // 第 56 轮：集合点对齐广场上的黄色地面圆盘（PlazaAssembleRing 圆心 x 9.20 / z 0）。
+            // 原来写 10.40/1.35 落在圆盘东北边缘、离情景知识板只剩 0.2 米，玩家报到时等于把脸贴在展板上。
+            dir.assemblyPoint = new Vector3(9.20f, 0f, 0.00f);
             dir.assemblyRadius = 2.4f;
             dir.smokeDangerSeconds = 8f;
             dir.maxExtinguishSeconds = 60f;
@@ -249,6 +254,8 @@ namespace FireSafety.EditorTools
             var end = endGo.GetComponent<DrillEndPanel>() ?? endGo.AddComponent<DrillEndPanel>();
             end.panelScale = 0.00095f;
             end.distanceFromCamera = 1.50f;
+            // 面板内容变长（报告 + 支援 + 事后反馈），整体下移一点，标题不再和顶部倒计时叠在一起
+            end.verticalOffset = -0.10f;
             dir.endPanel = end;
             Debug.Log("[Setup] ✔ 流程编排（第 42 轮）：发现火灾 → 警示报告 → 判断 → 初期灭火(可选) → 危险增加即疏散 → 集合点报告");
             Debug.Log("[Setup] ✔ 结束状态面板：到达集合点并报告（" + endGo.name + "）");
@@ -3962,6 +3969,84 @@ namespace FireSafety.EditorTools
                       + "，路线2绕行=" + bypassFirePos.ToString("F2")
                       + "，专用干粉瓶=" + (route.routeExtinguisher != null ? route.routeExtinguisher.name : "null")
                       + "，路径线=2 条");
+        }
+
+        /// <summary>
+        /// 第 56 轮：把教授批注里「未实现」的三项补进场景
+        ///   ① 请求支援呼叫点（通道受阻 → 注视 1 秒 → 记录并获得处置口径）
+        ///   ② 分级危险反馈（注意 / 危险 / 危急：视觉描边 + 顶部横幅 + 提示音）
+        ///   ③ 集合点引导锚点（离开建筑后箭头指向集合点，报到才算结束）
+        /// </summary>
+        static void SetupRound56()
+        {
+            // ① 请求支援牌：立在纸张区分叉旁的西侧空地，不挡两条撤离路线
+            var signPos = new Vector3(-3.10f, 0f, -2.30f);
+            var signText = BuildPaperRouteBoard("HelpRequestSign", signPos, 0f,
+                new Color(0.96f, 0.72f, 0.10f), 0.86f, 0.52f, 34, true,
+                "通道受阻 · 请求支援\n注视此牌 1 秒", 1.62f, 1.36f);
+            var signGo = GameObject.Find("HelpRequestSign");
+            if (signGo != null)
+            {
+                var help = signGo.GetComponent<HelpRequestPoint>();
+                if (help == null) help = signGo.AddComponent<HelpRequestPoint>();
+                help.engageDistance = 1.8f;
+                help.lookAngle = 34f;
+                help.dwellSeconds = 0.9f;
+                var border = signGo.transform.Find("Border");
+                help.ConfigureVisual(border, signText);
+                EditorUtility.SetDirty(help);
+            }
+
+            // ② 分级危险反馈：挂在流程编排对象上，读 PlayerVitals 判定三级
+            var flow = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>();
+            if (flow != null)
+            {
+                var danger = flow.GetComponent<DangerFeedback>();
+                if (danger == null) danger = flow.gameObject.AddComponent<DangerFeedback>();
+                danger.vitals = UnityEngine.Object.FindFirstObjectByType<PlayerVitals>();
+                danger.cautionFireDistance = 4.0f;
+                danger.warningHpRatio = 0.60f;
+                danger.criticalHpRatio = 0.30f;
+                EditorUtility.SetDirty(danger);
+
+                // ③ 集合点引导锚点：离开建筑后箭头指向它
+                var anchorGo = GameObject.Find("AssemblyPointAnchor");
+                if (anchorGo == null) anchorGo = new GameObject("AssemblyPointAnchor");
+                anchorGo.transform.position = flow.assemblyPoint;
+                anchorGo.transform.rotation = Quaternion.identity;
+                flow.assemblyTarget = anchorGo.transform;
+                EditorUtility.SetDirty(flow);
+            }
+
+            // ④ 出口到广场之间的接驳地面：门口（x≈5.25）到广场西缘（x=7.25）原本有约 2 米没有碰撞地面，
+//    玩家按新流程「走出出口 → 去集合点报到」时会直接掉出世界（第 56 轮玩家视角实测 y 掉到 -254）。
+            var plazaRoot = GameObject.Find("OutdoorPlaza");
+            if (plazaRoot != null)
+            {
+                var walkMat = EnsureSetupMaterial("Assets/Materials/PlazaGroundMat.mat",
+                    new Color(0.46f, 0.47f, 0.45f), 0.06f);
+                // 顶面比室内地砖低 4 mm，避免与 Floor 0 共面闪烁；范围覆盖门口到广场西缘
+                Boxing(plazaRoot.transform, "PlazaWalkway",
+                    new Vector3(6.00f, -0.054f, 1.05f), new Vector3(2.90f, 0.10f, 3.90f), walkMat, true);
+            }
+
+            // ⑤ 情景知识板从 x 10.60 后退到 x 12.30：集合点圆盘在 (9.20, 0)，
+            //    板面原来几乎贴在集合点上，玩家报到时正对一整墙字（第 56 轮玩家视角实测）。
+            //    后退后集合点前留出约 3 米净空，展板作为报到后的阅读背景。
+            var kbBoards = UnityEngine.Object.FindFirstObjectByType<ScenarioKnowledgeBoards>();
+            if (kbBoards != null && kbBoards.boards != null)
+            {
+                for (int i = 0; i < kbBoards.boards.Length; i++)
+                {
+                    var c = kbBoards.boards[i].center;
+                    kbBoards.boards[i].center = new Vector3(12.30f, c.y, c.z);
+                }
+                EditorUtility.SetDirty(kbBoards);
+            }
+
+            Debug.Log("[Setup] ✔ 第 56 轮：请求支援牌=" + signPos.ToString("F2")
+                      + "，分级危险反馈已挂到流程对象，集合点引导锚点已就位（圆盘中心 9.20/0.00），"
+                      + "出口接驳地面已补，情景展板后退到 x 12.30");
         }
 
         static Transform EnsurePaperRouteAnchor(Transform parent, string name, Vector3 pos)

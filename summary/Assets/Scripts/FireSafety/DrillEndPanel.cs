@@ -83,9 +83,9 @@ namespace FireSafety
             if (_body != null) _body.text = LastRecord;
             if (_foot != null)
                 _foot.text = DrillLocale.T(hintCn, hintEn, hintKo) + "\n"
-                           + DrillLocale.T("提示：绕行路线与向 119 求助的判断，将在专家审查后补充。",
-                                           "Note: detour routes and 119 rescue escalation will follow expert review.",
-                                           "참고: 우회 경로와 119 구조 요청 판단은 전문가 검토 후 보완됩니다.");
+                           + DrillLocale.T("本次已包含：绕行通道分支、通道受阻时请求支援、集合点报到与向负责人报告。3 m / 20° / 2.2 s / 20 点生命值为仿真参数，不是真实安全距离或人体危险阈值。",
+                                           "Covered in this run: detour branch, help request when a route is blocked, assembly-point reporting. 3 m / 20° / 2.2 s / 20 HP are simulation parameters, not real safety distances or human danger thresholds.",
+                                           "이번 훈련 포함: 우회 통로 분기, 통로 차단 시 지원 요청, 집결지 보고. 3 m / 20° / 2.2 s / 20 HP는 시뮬레이션 파라미터이며 실제 안전거리·인체 위험 임계값이 아닙니다.");
             SetButtonLabel(_retryBtn, DrillLocale.T(retryCn, retryEn, retryKo));
             SetButtonLabel(_closeBtn, DrillLocale.T(closeCn, closeEn, closeKo));
         }
@@ -105,7 +105,7 @@ namespace FireSafety
             _canvas.renderMode = RenderMode.WorldSpace;
             _canvas.sortingOrder = 460;
             var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1000, 820);
+            rt.sizeDelta = new Vector2(1000, 940);
             rt.localScale = new Vector3(panelScale, panelScale, panelScale);
 
             var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
@@ -113,18 +113,25 @@ namespace FireSafety
             var img = panel.GetComponent<Image>();
             img.color = new Color(0.03f, 0.07f, 0.06f, 0.995f);
             var prt = panel.GetComponent<RectTransform>();
-            prt.sizeDelta = new Vector2(1000, 820);
+            prt.sizeDelta = new Vector2(1000, 940);
             prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0.5f);
             prt.anchoredPosition = Vector2.zero;
 
-            _title = MakeText(panel.transform, "", 42, new Color(0.52f, 0.98f, 0.62f),
-                              new Vector2(0, -22), new Vector2(930, 60));
-            _body = MakeText(panel.transform, "", 25, new Color(0.93f, 0.96f, 1f),
-                             new Vector2(0, -96), new Vector2(910, 300), TextAnchor.UpperLeft);
-            _foot = MakeText(panel.transform, "", 20, new Color(0.78f, 0.86f, 1f),
-                             new Vector2(0, -410), new Vector2(910, 110), TextAnchor.UpperLeft);
+            _title = MakeText(panel.transform, "", 40, new Color(0.52f, 0.98f, 0.62f),
+                              new Vector2(0, -20), new Vector2(930, 56));
+            _body = MakeText(panel.transform, "", 24, new Color(0.93f, 0.96f, 1f),
+                             new Vector2(0, -84), new Vector2(920, 430), TextAnchor.UpperLeft);
+            // 报告 + 支援 + 事后反馈合起来会到 12 行以上，字号按内容自动缩，绝不允许压到页脚
+            if (_body != null)
+            {
+                _body.resizeTextForBestFit = true;
+                _body.resizeTextMinSize = 15;
+                _body.resizeTextMaxSize = 24;
+            }
+            _foot = MakeText(panel.transform, "", 18, new Color(0.78f, 0.86f, 1f),
+                             new Vector2(0, -524), new Vector2(920, 110), TextAnchor.UpperLeft);
 
-            _retryBtn = MakeButton(panel.transform, "", new Vector2(-250, -560), new Vector2(430, 84),
+            _retryBtn = MakeButton(panel.transform, "", new Vector2(-250, -652), new Vector2(430, 84),
                                    new Color(0.12f, 0.36f, 0.22f));
             _retryBtn.onClick.AddListener(() =>
             {
@@ -133,7 +140,7 @@ namespace FireSafety
                 else SceneManager.LoadScene(scene.name);
             });
 
-            _closeBtn = MakeButton(panel.transform, "", new Vector2(250, -560), new Vector2(430, 84),
+            _closeBtn = MakeButton(panel.transform, "", new Vector2(250, -652), new Vector2(430, 84),
                                    new Color(0.16f, 0.22f, 0.34f));
             _closeBtn.onClick.AddListener(Hide);
         }

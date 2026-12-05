@@ -880,3 +880,36 @@ ABC 干粉 · 火焰未及顶棚才可扑救
 验证：全量自检 `PASS=1069 FAIL=0`；玩家视角探针覆盖 6 组分支、9 张 1600×900 截图，报告 `FAIL_COUNT=0`。详见
 [`summary/Docs/22-第55轮修改与上传日志.md`](summary/Docs/22-第55轮修改与上传日志.md)。
 
+
+## 第 56 轮：按教授批注补齐求助交互、分级危险反馈与疏散成功判定
+
+教授批注五部分中，第 3 部分（形成性专家评估）经确认本轮整体废弃；第 1、2、4、5 部分逐条对账后补齐如下。
+
+**流程与判定**
+
+- 测验彻底移出疏散条件：5 题只在「事前教学」段出现，不再解锁灭火器、不阻塞疏散。
+- 出口不再是终点：`StageTwoFlow.Complete()` 不再弹结束页，改为解锁出口 + 箭头指向集合点，**到达 `AssemblyPointAnchor (9.20, 0, 0.00)` 的圆盘并报告**才算完成，阶段进入 `Debriefed`。
+- 不灭火也可疏散：任意阶段可 `BeginEvacuation()`，`Vitality` 只作危险提示，不作“允许/禁止灭火”的门槛。
+
+**新增交互**
+
+- `HelpRequestPoint`「请求帮助」：`HelpRequestSign (-3.10, 0, -2.30)` 注视 0.9 s 触发，记录进 `BehaviorLog` 与事后反馈，口径为“能走安全通道先走；无法移动时在受保护区域向 119 报位置”。
+- `DangerFeedback` 四级危险反馈（Calm / Caution / Warning / Critical）：四边描边 + 顶部横幅 + 分级音效，按“接近火源距离”和“生命值比例”分档，只给建议，不做强制。
+- `ExtinguisherCoach` 操作指引：固定显示“步骤 n/4 · 现在要做什么 ｜ 已遗漏什么”，漏步直接点名。
+
+**玩家视角实测修掉的缺陷**
+
+- 集合点原来 `(10.40, 0, 1.35)` 与地面圆盘圆心 `(9.20, 0, 0)` 不一致，报到时脸贴在展板上 → 对齐圆盘圆心，三块情景展板后移到 x=12.30。
+- 桌面模式抓取后灭火器贴在眼前 0.10 m → 新增 `desktopHoldLocalPosition (0.20, -0.30, 0.62)`，头显路径不变。
+- 结算面板 910×300 装不下 12 行内容、被 toast 重复提示盖住 → 面板加到 940 高、正文自适应字号、`ReportAtAssembly()` 改为“有面板就先隐藏 toast”，`end.verticalOffset = -0.10f` 避开顶部倒计时。
+- 广场三块情景展板有一半埋在地面以下（画布轴心在板面中心、`position` 取 y=0）→ 抬升到 `spec.bottom + size.y * 0.5`。
+
+**验证**
+
+- 全量自检 `PASS=1105 FAIL=0`；玩家视角探针 `FAIL_COUNT=0`，阶段可达 `Debriefed`。
+- 9 张 1600×900 玩家视角截图：`g56_help_sign_idle / help_sign_pressed / danger_caution / danger_warning / danger_critical / extinguisher_before_grab / step_guidance / exit_to_assembly_arrows / assembly_report`。
+
+**未完成**：HMD 实机验证（无设备）、韩国现场负责人审核（无联系人）、论文正文改写（素材已备）。
+
+仿真参数声明：3 m / 20° / 2.2 s / 20 点生命值为仿真参数，不代表真实安全距离、实际灭火时间或人体危险阈值。详见
+[`summary/Docs/23-第56轮修改与上传日志.md`](summary/Docs/23-第56轮修改与上传日志.md)。

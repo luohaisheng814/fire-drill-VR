@@ -195,7 +195,9 @@ namespace FireSafety
             var go = new GameObject("ScenarioBoard_" + (string.IsNullOrEmpty(spec.id) ? index.ToString() : spec.id),
                                     typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             go.transform.SetParent(_root, false);
-            go.transform.position = spec.center;
+            // 画布轴心在板面中心：要抬到「立柱高度 + 板面一半」，否则整块板有一半埋在地面以下
+            // （第 56 轮玩家视角实测：站在门口看过去每块板只露出标题和头两行，其余被地面切掉）。
+            go.transform.position = spec.center + Vector3.up * (spec.bottom + spec.size.y * 0.5f);
             go.transform.rotation = Quaternion.Euler(0f, spec.yaw, 0f);
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;

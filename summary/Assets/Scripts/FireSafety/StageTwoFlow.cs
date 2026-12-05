@@ -327,7 +327,7 @@ namespace FireSafety
 
             MoveSpareExtinguisherToLobby();
 
-            Hint("出口前复燃！先站到地面青色圆环「灭火点位」，拿起出口旁的灭火器（需再答 5 题疏散情景题）→ 拔销 → 压把 → 对准门前火焰根部喷射", true);
+            Hint("出口前复燃！先站到地面青色圆环「灭火点位」，拿起出口旁的灭火器 → 拔销 → 压把 → 对准门前火焰根部喷射", true);
             onStageThreeBegin?.Invoke();
             Debug.Log("[Stage2] 进入第三阶段：大厅复燃，重复灭火流程。");
         }
@@ -505,12 +505,40 @@ namespace FireSafety
         {
             CurrentStage = Stage.Done;
             if (countdown != null) countdown.Pause();
-            if (arrows != null) arrows.StopGuidance();
             if (smoke != null) smoke.Stop();
-            Hint("演练完成：成功撤离！", true);
-            if (endingScreen != null) endingScreen.Show(true);
+
+            // 第 56 轮：穿过安全出口不再等于通关。
+            // 按教授第 2 部分「④ 到达安全地点与报告」，终点是集合点报到 + 向负责人报告未撤离人员；
+            // 这里只把流程交给 DrillFlowDirector 的「疏散 → 集合点 → 报告」段，由它弹出结束页。
+            var flow = DrillFlowDirector.Instance;
+            if (flow == null && Application.isPlaying) flow = FindObjectOfType<DrillFlowDirector>();
+            if (flow != null)
+            {
+                if (flow.CurrentStage != DrillFlowDirector.Stage.Reported
+                    && flow.CurrentStage != DrillFlowDirector.Stage.Debriefed)
+                {
+                    flow.BeginEvacuation(DrillLocale.T(
+                        "已通过安全出口：前往集合点报到（清点人数、报告未撤离人员），不要停在门口。",
+                        "Out of the building: go to the assembly point (head count, report missing persons) — don't stop at the door.",
+                        "건물 밖으로 나왔습니다: 집결지로 이동해 인원 점검·미대피자 보고를 하세요."), false, true);
+                }
+                if (arrows != null && flow.assemblyTarget != null)
+                {
+                    // 第 56 轮：清掉第 55 轮为纸张双路线设置的强制路径，
+                    // 否则箭头会继续沿「经门 / 绕行」旧路径画，指不到集合点。
+                    arrows.ClearForcedRoute();
+                    arrows.BeginTargetGuidance(flow.assemblyTarget);
+                }
+                else if (arrows != null) arrows.StopGuidance();
+            }
+            else if (arrows != null)
+            {
+                arrows.StopGuidance();
+            }
+
+            Hint("已离开建筑：前往集合点报到才算完成演练", true);
             onCleared?.Invoke();
-            Debug.Log("[Stage2] 通关成功，已弹出结束页。");
+            Debug.Log("[Stage2] 已通过安全出口 → 转入集合点报到（不再直接判定通关）");
         }
 
         // ---------------- 桌面蹲下 ----------------

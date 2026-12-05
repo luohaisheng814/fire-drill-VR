@@ -35,6 +35,8 @@ namespace FireSafety
         public float doubleClickWindow = 0.35f;
         public Vector3 heldLocalPosition = Vector3.zero;
         public Vector3 heldLocalEuler = Vector3.zero;
+        [Tooltip("桌面/截图探针把瓶子吸附到相机时用的偏移；头显手柄仍用 heldLocalPosition，保持贴手")]
+        public Vector3 desktopHoldLocalPosition = new Vector3(0.20f, -0.30f, 0.62f);
         [Tooltip("吸附过渡时间，0 = 瞬间吸附")]
         public float moveDuration = 0.08f;
         [Tooltip("距离判定参考点，留空则用自身原点")]
@@ -71,6 +73,9 @@ namespace FireSafety
         private Transform _originalParent;
         private bool _wasKinematic, _usedGravity, _locked;
         private HandBinding _holding;
+        // 本次吸附的目标局部位置：手柄抓取用 heldLocalPosition，桌面/探针吸附到相机用 desktopHoldLocalPosition
+        private Vector3 _targetLocal;
+        private bool _hasTargetLocal;
         private Coroutine _snap;
         private float _lastClickTime = -10f;
 
@@ -213,6 +218,8 @@ namespace FireSafety
 
             if (_snap != null) StopCoroutine(_snap);
             transform.SetParent(h.attachPoint, true);
+            _targetLocal = heldLocalPosition;
+            _hasTargetLocal = true;
             _snap = StartCoroutine(SnapToHand());
 
             Play(pickupClip);
@@ -258,6 +265,9 @@ namespace FireSafety
 
             if (_snap != null) StopCoroutine(_snap);
             transform.SetParent(anchor, true);
+            // 桌面/探针的锚点是相机本身：用偏右下、约 0.34 米的握持位置，瓶子才不会糊在脸上挡住火焰
+            _targetLocal = desktopHoldLocalPosition;
+            _hasTargetLocal = true;
             if (Application.isPlaying)
             {
                 _snap = StartCoroutine(SnapToHand());
@@ -265,7 +275,7 @@ namespace FireSafety
             else
             {
                 // 编辑模式（自检）下不能跑协程，直接瞬时对齐
-                transform.localPosition = heldLocalPosition;
+                transform.localPosition = _targetLocal;
                 transform.localRotation = Quaternion.Euler(heldLocalEuler);
             }
 
@@ -311,10 +321,11 @@ namespace FireSafety
 
         private IEnumerator SnapToHand()
         {
+            Vector3 targetPos = _hasTargetLocal ? _targetLocal : heldLocalPosition;
             Quaternion targetRot = Quaternion.Euler(heldLocalEuler);
             if (moveDuration <= 0f)
             {
-                transform.localPosition = heldLocalPosition;
+                transform.localPosition = targetPos;
                 transform.localRotation = targetRot;
                 yield break;
             }
@@ -326,11 +337,11 @@ namespace FireSafety
             {
                 t += Time.deltaTime;
                 float k = Mathf.Clamp01(t / moveDuration);
-                transform.localPosition = Vector3.Lerp(startPos, heldLocalPosition, k);
+                transform.localPosition = Vector3.Lerp(startPos, targetPos, k);
                 transform.localRotation = Quaternion.Slerp(startRot, targetRot, k);
                 yield return null;
             }
-            transform.localPosition = heldLocalPosition;
+            transform.localPosition = targetPos;
             transform.localRotation = targetRot;
         }
 

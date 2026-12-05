@@ -58,6 +58,9 @@ namespace FireSafety
         [Header("集合点")]
         [Tooltip("门外广场的集合点位置")]
         public Vector3 assemblyPoint = new Vector3(10.40f, 0f, 1.35f);
+
+        [Tooltip("集合点引导目标（第 56 轮：离开建筑后指向这里）；留空则按 assemblyPoint 现场生成")]
+        public Transform assemblyTarget;
         [Tooltip("进入这个半径算「到达安全地点」（米）")]
         public float assemblyRadius = 2.4f;
 
@@ -125,6 +128,15 @@ namespace FireSafety
         public string EvacuationReason { get; private set; } = "";
         /// <summary>报警是否已完成（按钮或情境前提）。</summary>
         public bool AlarmReported { get; private set; }
+
+        /// <summary>第 56 轮：是否在通道受阻后请求过支援（对应教授「请求帮助」条目）。</summary>
+        public bool HelpRequested { get; private set; }
+        /// <summary>请求支援的时间点（秒）。</summary>
+        public float HelpRequestAt { get; private set; }
+        /// <summary>请求支援的位置（用于行为日志）。</summary>
+        public Vector3 HelpRequestPosition { get; private set; }
+        /// <summary>请求支援的一句话记录（HUD / 事后反馈 / 探针共用）。</summary>
+        public string HelpRequestRecord { get; private set; } = "";
         /// <summary>行为回顾（用于结束状态与后续训练）。</summary>
         public string ReportRecord { get; private set; } = "";
         public List<string> BehaviorLog { get; } = new List<string>();
@@ -561,20 +573,34 @@ namespace FireSafety
                 ? DrillLocale.T("操作：无危险操作记录（灭火器流程按「拔销 → 压把 → 对准根部」执行）", "Actions: no unsafe operation recorded", "조작: 위험 조작 기록 없음")
                 : DrillLocale.T("操作：未完成灭火器操作即撤离（属于允许选择，不计为错误）", "Actions: left without completing extinguisher operation (allowed, not an error)", "조작: 소화기 조작 미완료 후 대피(허용된 선택, 오류 아님)");
             string routeLine = DrillLocale.T("路线：安全出口 + 楼梯，未乘电梯、未折返", "Route: safe exit + stairs, no lift, no re-entry", "경로: 비상구+계단, 엘리베이터·재입장 없음");
-            DebriefRecord = roleLine + "\n" + decisionLine + "\n" + errorLine + "\n" + routeLine;
+            string helpLine = HelpRequested
+                ? DrillLocale.T("支援：通道受阻后已请求支援（报告位置与受阻通道，改走另一条安全路线）",
+                                "Support: help was requested after the route was blocked (position reported, took the other safe route)",
+                                "지원: 통로 차단 후 지원 요청(위치 신고, 다른 안전 경로 이용)")
+                : DrillLocale.T("支援：未请求支援（本次通道可通行）", "Support: no help request (route was passable)", "지원: 지원 요청 없음(통로 통행 가능)");
+            DebriefRecord = roleLine + "\n" + decisionLine + "\n" + errorLine + "\n" + routeLine + "\n" + helpLine;
+            if (!string.IsNullOrEmpty(HelpRequestRecord)) ReportRecord = ReportRecord + "\n" + HelpRequestRecord;
 
             string debriefHeader = DrillLocale.T("【事后反馈 · Debriefing】回顾本次警报、判断、操作与路线，用于下一次训练：",
                                                 "[Debriefing] Review the alarm, decision, actions and route from this run:",
                                                 "[사후 피드백] 이번 경보·판단·조작·경로를 검토해 다음 훈련에 반영:");
             ReportRecord = ReportRecord + "\n\n" + debriefHeader + "\n" + DebriefRecord;
 
-            DrillToast.Show(DrillLocale.T(
-                "已到达安全地点并报告：清点本部门人数、向现场负责人报告未撤离人员，原地等待消防到场。",
-                "Reached the assembly point and reported: count your team, report missing persons to the person in charge, wait for the fire service.",
-                "안전 집결지 도착·보고: 인원 점검, 미대피자를 책임자에게 보고, 소방대 대기."), null, 6f);
-
             if (endPanel == null) endPanel = FindObjectOfType<DrillEndPanel>();
-            if (endPanel != null) endPanel.Show(ReportRecord);
+            if (endPanel != null)
+            {
+                // 第 56 轮：结束面板本身已经写明「到达安全地点并报告」的结论与清单，
+                // 再弹一条同样的提示条只会盖住面板正文（玩家视角实测），这里只留面板。
+                DrillToast.HideNow();
+                endPanel.Show(ReportRecord);
+            }
+            else
+            {
+                DrillToast.Show(DrillLocale.T(
+                    "已到达安全地点并报告：清点本部门人数、向现场负责人报告未撤离人员，原地等待消防到场。",
+                    "Reached the assembly point and reported: count your team, report missing persons to the person in charge, wait for the fire service.",
+                    "안전 집결지 도착·보고: 인원 점검, 미대피자를 책임자에게 보고, 소방대 대기."), null, 6f);
+            }
 
             // 报告完成即进入事后反馈阶段（Debriefing），HUD 与结束页都停在这一步
             CurrentStage = Stage.Debriefed;
@@ -591,6 +617,25 @@ namespace FireSafety
         {
             BehaviorLog.Add(entry);
             Debug.Log("[Flow] " + entry);
+        }
+
+        /// <summary>
+        /// 第 56 轮：走廊受阻时请求支援（教授「请求帮助」条目 + Module 2 主路线不可用分支）。
+        /// 只记账、不改阶段：请求支援后仍要沿另一条安全路线撤离，不鼓励原地等待。
+        /// </summary>
+        public string RequestHelp(Vector3 position)
+        {
+            if (HelpRequested) return HelpRequestRecord;
+
+            HelpRequested = true;
+            HelpRequestAt = Time.time;
+            HelpRequestPosition = position;
+            HelpRequestRecord = DrillLocale.T(
+                "✓ 已请求支援：报告位置与受阻通道，改走另一条安全路线（不原地等待）",
+                "✓ Help requested: position and blocked route reported, took the other safe route (no waiting in place)",
+                "✓ 지원 요청: 위치·차단 통로 신고, 다른 안전 경로로 이동(제자리 대기 금지)");
+            Log("⑥ 请求支援 @" + position.ToString("F2"));
+            return HelpRequestRecord;
         }
 
         /// <summary>教学演示与探针用：直接走「危险增加 → 立即停止并疏散」通道（不改判定参数）。</summary>

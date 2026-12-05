@@ -42,6 +42,11 @@ namespace FireSafety
         /// <summary>问答面板打开时临时静音：避免距离提示条盖住题目，或与面板里的距离行重复。</summary>
         public bool HintsSuppressed { get; set; }
 
+        /// <summary>第 56 轮：四步进度指引（步骤 n/4 · 现在做什么 ｜ 已遗漏什么），探针与自检可读。</summary>
+        public string StepGuidance { get; private set; } = "";
+        /// <summary>第 56 轮：当前处于第几步（1 拿起 → 2 拔销 → 3 对准 → 4 喷射）。</summary>
+        public int CurrentStep { get; private set; } = 1;
+
         Extinguisher _ext;
         Camera _cam;
         float _nextEvaluate;
@@ -82,6 +87,7 @@ namespace FireSafety
             Band = band;
             LastDistance = distance;
             LastFire = fire;
+            UpdateGuidance(band);
 
             if (band == FireBand.NoFire || band == FireBand.None) return;
 
@@ -101,6 +107,8 @@ namespace FireSafety
             _goodReported = false;
             _extinguishedReported = false;
             _sprayFire = null;
+            StepGuidance = "";
+            CurrentStep = 1;
         }
 
         /// <summary>给探针/自检调用的即时评估，不依赖 Update 节奏。</summary>
@@ -109,7 +117,64 @@ namespace FireSafety
             var band = Evaluate(out message, out distance, out _);
             Band = band;
             LastDistance = distance;
+            UpdateGuidance(band);
             return band;
+        }
+
+        /// <summary>
+        /// 第 56 轮：把「反复弄错操作顺序」变成结构化指引 —— 步骤 n/4 · 现在做什么 ｜ 已遗漏什么。
+        /// 四步与韩国 119 / OSHA 的 PASS 顺序一致：拿起 → 拔销 → 对准根部 → 压把喷射。
+        /// </summary>
+        void UpdateGuidance(FireBand band)
+        {
+            bool held = _ext != null && _ext.grab != null && _ext.grab.IsHeld;
+            bool pin = _ext != null && _ext.PinPulled;
+            bool spraying = _ext != null && _ext.IsSpraying;
+            bool aimOk = band == FireBand.Good || band == FireBand.Extinguished || spraying;
+            bool progOk = spraying && _sprayFire != null && _sprayFire.progress01 > 0.03f;
+
+            int done = 0;
+            if (held) done++;
+            if (pin) done++;
+            if (aimOk) done++;
+            if (progOk) done++;
+            CurrentStep = Mathf.Clamp(done + 1, 1, 4);
+
+            string nowCn, nowEn, nowKo;
+            switch (CurrentStep)
+            {
+                case 1:
+                    nowCn = "走到灭火器 2.2 米内，右键 / 扳机把它拿起来";
+                    nowEn = "walk within 2.2 m and grab the extinguisher";
+                    nowKo = "2.2 m 이내로 이동해 소화기를 집으세요";
+                    break;
+                case 2:
+                    nowCn = "拔掉保险销：左手捏住销环向外拉";
+                    nowEn = "pull the safety pin (grip the ring and pull)";
+                    nowKo = "안전핀을 뽑으세요(고리를 잡고 당김)";
+                    break;
+                case 3:
+                    nowCn = "喷嘴对准火焰根部，站在 1.6~2.2 米处";
+                    nowEn = "aim the nozzle at the base of the fire, stand 1.6–2.2 m away";
+                    nowKo = "노즐을 불꽃 뿌리에 맞추고 1.6~2.2 m 거리 유지";
+                    break;
+                default:
+                    nowCn = "压下手柄连续喷射 2~3 秒，左右扫射覆盖火焰根部";
+                    nowEn = "hold the lever and sweep the base for 2–3 s";
+                    nowKo = "손잡이를 눌러 2~3초 분사하며 뿌리를 좌우로 쓸기";
+                    break;
+            }
+
+            string missCn = "", missEn = "", missKo = "";
+            if (!held && CurrentStep > 1) { missCn += "拿起灭火器；"; missEn += "pick up; "; missKo += "소화기 들기; "; }
+            if (!pin && CurrentStep > 2) { missCn += "拔保险销；"; missEn += "pull pin; "; missKo += "안전핀 뽑기; "; }
+            if (!aimOk && CurrentStep > 3) { missCn += "对准火焰根部；"; missEn += "aim at the base; "; missKo += "뿌리 조준; "; }
+            if (missCn.Length == 0) { missCn = "无（按顺序继续）"; missEn = "none"; missKo = "없음(순서대로 진행)"; }
+
+            StepGuidance = DrillLocale.T(
+                "步骤 " + CurrentStep + "/4 · 现在：" + nowCn + " ｜ 已遗漏：" + missCn,
+                "Step " + CurrentStep + "/4 — now: " + nowEn + " | missing: " + missEn,
+                "단계 " + CurrentStep + "/4 · 지금: " + nowKo + " | 누락: " + missKo);
         }
 
         FireBand Evaluate(out string message, out float distance, out FireSource fire)
@@ -288,9 +353,11 @@ namespace FireSafety
             if (HintsSuppressed) return;
             // 第 44 轮：答题面板开着时不弹任何距离/操作提示（玩家截图里「还差 2.73 米」压在题目上）
             if (ToggleGrab.QuizUiOpen()) return;
-            DrillToast.ShowRaw(message, seconds);
+            // 第 56 轮：所有操作提示都带上「步骤 n/4 · 现在 ｜ 已遗漏」，避免玩家只看到结果不知道该做哪一步
+            string full = string.IsNullOrEmpty(StepGuidance) ? message : message + "\n" + StepGuidance;
+            DrillToast.ShowRaw(full, seconds);
             var desktop = DesktopDrillInput.Instance;
-            if (desktop != null) desktop.PushHint(message);
+            if (desktop != null) desktop.PushHint(full);
         }
     }
 }

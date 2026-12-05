@@ -412,7 +412,7 @@ namespace FireSafety
             if (startScreen != null && !startScreen.DrillStarted)
             {
                 startScreen.StartGame();
-                Hint("正式演练开始：先切断电源箱 → 拿灭火器答题 → 拔销 → 压把 → 喷射灭火");
+                Hint("正式演练开始：先切断电源箱 → 拿灭火器 → 拔销 → 压把 → 喷射灭火");
             }
         }
 
@@ -549,7 +549,7 @@ namespace FireSafety
         {
             var ext = Current;
             if (ext == null) return;
-            if (!Held) { Hint("请先右键单击灭火器（先答题，再拿起）"); return; }
+            if (!Held) { Hint("请先右键单击灭火器把它拿起来"); return; }
             if (ext.PinPulled) { Hint("保险销已拔出 → 左键双击按下压把"); return; }
 
             if (ext.pin != null)
@@ -564,7 +564,7 @@ namespace FireSafety
         {
             var ext = Current;
             if (ext == null) return;
-            if (!Held) { Hint("请先右键单击灭火器（先答题，再拿起）"); return; }
+            if (!Held) { Hint("请先右键单击灭火器把它拿起来"); return; }
             if (!ext.PinPulled) { Hint("请先左键单击拔出保险销"); return; }
 
             if (ext.handleLever == null) { Hint("该灭火器没有配置压把（HandleLever）"); return; }
@@ -953,7 +953,7 @@ namespace FireSafety
 
             string controls = DrillLocale.T(
                 "【视角/移动】移动鼠标转头　｜　W/A/S/D 平移　｜　Q/E 转身　｜　Shift 加速　｜　C 蹲下　" +
-                "【鼠标操作】右键单击灭火器：答题/拿起　｜　右键单击电源箱：切断电源　｜　左键单击：拔销　" +
+                "【鼠标操作】右键单击灭火器：拿起　｜　右键单击电源箱：切断电源　｜　左键单击：拔销　" +
                 "｜　左键双击：压把　｜　右键双击：喷射（再双击停止）　｜　P：放下　｜　右键单击门：开门",
                 "[Look/Move] Mouse to look | W/A/S/D move | Q/E turn | Shift sprint | C crouch  " +
                 "[Mouse] Right-click extinguisher: quiz/pick up | Right-click breaker: cut power | " +
@@ -1035,7 +1035,7 @@ namespace FireSafety
 
             var ext = Current;
             if (ext == null) return "状态：场景中没有找到灭火器";
-            if (!Held) return "状态：寻找灭火器 → 右键单击它开始答题";
+            if (!Held) return "状态：寻找灭火器 → 右键单击把它拿起来";
             if (!ext.PinPulled) return "状态：已手持 → 左键单击拔出保险销";
             if (ext.handleLever != null && !ext.handleLever.PressedOnce)
                 return "状态：已拔销 → 左键双击按下压把";

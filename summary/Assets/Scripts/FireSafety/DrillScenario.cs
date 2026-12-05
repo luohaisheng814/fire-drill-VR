@@ -312,8 +312,8 @@ namespace FireSafety
                 stagePanel.continueOverride = BeginFormal;
                 stagePanel.SetWording(
                     "操作演练完成",
-                    "你已完整走通一次：拿起灭火器 → 5 题问答 → 拔保险销 → 压下压把 → 对准火焰根部喷射 → 扑灭。\n" +
-                    "点「进入正式演练」开始正式考核：随机出生 → 设备起火 → 先断电 → 灭火 → 出口火情 → 开门通关。",
+                    "你已完整走通一次：拿起灭火器 → 拔保险销 → 压下压把 → 对准火焰根部喷射 → 扑灭。\n" +
+                    "点「进入正式演练」开始正式考核：随机出生 → 设备起火 → 先断电 → 灭火 → 出口火情 → 开门撤离 → 集合点报到。",
                     "进入正式演练",
                     "重新演练");
             }
@@ -328,7 +328,7 @@ namespace FireSafety
             if (arrows != null) arrows.Begin();
             if (countdown != null) countdown.Begin();
 
-            Hint("操作演练：右键单击灭火器（VR 按 Grip 抓取）→ 5 题问答 → 拔销 → 压把 → 喷射灭火（本环节只练流程）");
+            Hint("操作演练：右键单击灭火器（VR 按 Grip 抓取）→ 拔销 → 压把 → 喷射灭火（本环节只练流程）");
             Debug.Log("[Drill] 进入操作演练（原第一阶段）。");
         }
 
@@ -570,12 +570,12 @@ namespace FireSafety
             Debug.Log("[Drill] 报警后转入疏散（operationCase=" + operationCase + "）。");
         }
 
-        /// <summary>当前情景的操作提示（电气要断电，其它情景直接取瓶答题灭火）。</summary>
+        /// <summary>当前情景的操作提示（电气要断电，其它情景直接取瓶灭火）。</summary>
         private string ScenarioStepHint()
         {
             if (requirePowerCutBeforeExtinguish)
-                return "先切断电源，再站到起火点旁的地面青色圆环「灭火点位」，拿起灭火器答题、拔销、压把、对准火焰根部喷射";
-            return "站到起火点旁的地面青色圆环「灭火点位」，拿起灭火器答题、拔销、压把、对准火焰根部喷射（本情景不需要断电）";
+                return "先切断电源，再站到起火点旁的地面青色圆环「灭火点位」，拿起灭火器、拔销、压把、对准火焰根部喷射";
+            return "站到起火点旁的地面青色圆环「灭火点位」，拿起灭火器、拔销、压把、对准火焰根部喷射（本情景不需要断电）";
         }
 
         /// <summary>随机挑一套情景：尽量不与上一次重复。</summary>
@@ -879,7 +879,7 @@ namespace FireSafety
                 return;
             }
             if (deviceFire != null) deviceFire.SetExtinguishLocked(false);
-            Hint("电源已切断 ✓ 现在拿起灭火器：右键单击答题（VR 按 Grip）→ 拔销 → 压把 → 对准火焰根部喷射");
+            Hint("电源已切断 ✓ 现在拿起灭火器：右键单击拿起（VR 按 Grip）→ 拔销 → 压把 → 对准火焰根部喷射");
         }
 
         private void OnDeviceFireBlocked()
@@ -966,7 +966,7 @@ namespace FireSafety
                 case Mode.Tutorial:
                     return CurrentPhase == Phase.Done
                         ? "状态：操作演练完成（可进入正式演练）"
-                        : "状态：操作演练 · 拿瓶 → 答题 → 拔销 → 压把 → 喷射";
+                        : "状态：操作演练 · 拿瓶 → 拔销 → 压把 → 喷射";
                 case Mode.Formal:
                 {
                     // 第 46 轮：状态行前面挂当前课程阶段与本次随机身份（Pre-briefing → … → Debriefing）

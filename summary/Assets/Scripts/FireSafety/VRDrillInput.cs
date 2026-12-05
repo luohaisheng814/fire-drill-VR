@@ -276,7 +276,7 @@ namespace FireSafety
             if (startScreen != null && !startScreen.DrillStarted)
             {
                 startScreen.StartGame();
-                Hint("正式演练开始 · 先切断电源，再拿灭火器答题、拔销、压把、喷射");
+                Hint("正式演练开始 · 先切断电源，再拿灭火器、拔销、压把、喷射");
                 return;
             }
             if (stagePanel != null && stagePanel.IsOpen)

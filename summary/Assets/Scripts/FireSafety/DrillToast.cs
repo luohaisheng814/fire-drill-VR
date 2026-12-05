@@ -175,6 +175,23 @@ namespace FireSafety
             _fade = null;
         }
 
+        /// <summary>
+        /// 截图 / 编辑器预览用：让提示条立刻贴到当前相机前。
+        /// 正常运行时由 FollowAndFade 每帧跟随；同一帧里先挪相机再手动渲染时必须主动贴一次，
+        /// 否则截图里提示条还停在上一帧的位置。
+        /// </summary>
+        public static void LayoutNow()
+        {
+            if (Instance == null || Instance._canvas == null) return;
+            if (!Instance._canvas.gameObject.activeSelf) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            var c = cam.transform;
+            Vector3 pos = c.position + c.forward * Instance.distance + c.up * Instance.verticalOffset;
+            Instance._canvas.transform.position = pos;
+            Instance._canvas.transform.rotation = Quaternion.LookRotation(pos - c.position, Vector3.up);
+        }
+
         /// <summary>立即收起提示条（打开答题面板等新 UI 时调用，避免旧提示压在新面板上）。</summary>
         public static void HideNow()
         {
