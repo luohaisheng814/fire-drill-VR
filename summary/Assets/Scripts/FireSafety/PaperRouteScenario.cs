@@ -5,6 +5,14 @@
 //   每次正式演练随机选一条路线起火，并按燃烧时间 / 面积 / 烟层高度判定「初起 / 已蔓延」。
 //   初起 + 初期响应负责人：允许用干粉灭火器扑灭，随后沿起火路线继续撤离；
 //   已蔓延、普通员工、或拒绝承担初期灭火：改走另一条畅通路线，出口解锁后迅速撤离。
+//
+// 第 57 轮：从「纸张专用」泛化为「情景路线表」——
+//   电气（配电柜）与茶水间（小家电）各自也有一套两条真实路线，同样随机一条起火、同样判定与改道：
+//     电气  ：路线 1「北廊直行」（配电柜 → 北侧通道 → 安全出口）
+//             路线 2「中庭绕行」（配电柜 → 大厅中部通道 → 安全出口）
+//     茶水间：路线 1「经门直达」（茶水间 → 南侧通道 → door_b → 安全出口）
+//             路线 2「西侧绕行」（茶水间 → 南侧通道 → 西侧开口 → 大厅 → 安全出口）
+//   每条路线自带火源 / 烟 / 灭火点 / 阻挡 / 锚点 / 状态牌 / 就近灭火器与灭火剂类型。
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
@@ -12,12 +20,57 @@ using UnityEngine.UI;
 
 namespace FireSafety
 {
+    [System.Serializable]
+    public class RouteSet
+    {
+        [Tooltip("匹配 FireScenario.shortName，如「电气」「纸张」「茶水间」")]
+        public string scenarioKey = "电气";
+        [Tooltip("路线 1 的完整名称，如「路线 1「经门直达」」")]
+        public string labelA = "路线 1「经门直达」";
+        [Tooltip("路线 2 的完整名称")]
+        public string labelB = "路线 2「绕行通道」";
+        [Tooltip("状态牌短标题（不含状态行）")]
+        public string headA = "路线 1 · 经门直达";
+        public string headB = "路线 2 · 绕行通道";
+
+        [Header("分叉点与两条路线的锚点（按行走顺序）")]
+        public Transform splitPoint;
+        public Transform[] routeAAnchors;
+        public Transform[] routeBAnchors;
+
+        [Header("两条路线的火源 / 烟 / 灭火点 / 实体阻挡（下标 0=A，1=B）")]
+        public FireSource[] fires = new FireSource[2];
+        public ParticleSystem[] smokes = new ParticleSystem[2];
+        public ExtinguishPoint[] points = new ExtinguishPoint[2];
+        public Collider[] blockers = new Collider[2];
+
+        [Header("两块世界空间路线状态牌")]
+        public Text signA;
+        public Text signB;
+
+        [Header("路线火用哪台灭火器 / 灭火剂 / 题库组")]
+        public Extinguisher extinguisher;
+        public Transform extinguisherHome;
+        [Tooltip("留空则原地取用，不搬设备架")]
+        public Transform extinguisherStand;
+        public ExtinguisherKind extinguisherKind = ExtinguisherKind.PowderABC;
+        public int quizSetIndex = 4;
+
+        [Header("路线几何 / 知识口径")]
+        [Tooltip("哪条路线要穿过 door_b（-1 = 都不穿）")]
+        public int doorRouteIndex = -1;
+        [Tooltip("路线火属于哪类火灾（写进提示）")]
+        public string fireTip = "这是 A 类固体火灾，也是疏散通道上的障碍物";
+        [Tooltip("韩国官方口径的一句话，进 HUD / 知识牌")]
+        public string knowledgeTip = "";
+    }
+
     public class PaperRouteScenario : MonoBehaviour
     {
         public enum Route
         {
-            Door = 0,       // 路线 1：经门直达
-            Bypass = 1      // 路线 2：绕行通道
+            Door = 0,       // 路线 1（历史名：经门直达）
+            Bypass = 1      // 路线 2（历史名：绕行通道）
         }
 
         public enum FireStage
@@ -33,7 +86,11 @@ namespace FireSafety
         public RoomDoor roomDoor;
         public ExitDoor exitDoor;
 
-        [Header("路线专用灭火器（复用 04 号干粉瓶，演练结束后归位）")]
+        [Header("第 57 轮：三情景路线表（电气 / 纸张 / 茶水间）")]
+        [Tooltip("按 scenarioKey 匹配当前情景；纸张也在这张表里，旧字段仅作兼容兜底")]
+        public RouteSet[] routeSets = new RouteSet[0];
+
+        [Header("纸张路线（第 55 轮旧字段，保留兼容）")]
         public Extinguisher routeExtinguisher;
         public Transform routeExtinguisherHome;
         public Transform routeExtinguisherStand;
@@ -87,16 +144,22 @@ namespace FireSafety
         public string AdviceText { get; private set; } = "";
         public string LastExtinguishBlockedHint { get; private set; } = "";
 
-        public bool IsPaperScenario
+        /// <summary>当前情景名（「电气」「纸张」「茶水间」）。</summary>
+        public string CurrentScenarioName
         {
             get
             {
                 var sc = scenario != null ? scenario : DrillScenario.Instance;
-                if (sc == null || sc.CurrentScenario == null) return false;
-                string n = sc.CurrentScenario.shortName;
-                return !string.IsNullOrEmpty(n) && n.Contains("纸张");
+                if (sc == null || sc.CurrentScenario == null) return "";
+                return sc.CurrentScenario.shortName ?? "";
             }
         }
+
+        /// <summary>当前情景是否走双路线随机火情（第 57 轮起三个情景都走）。</summary>
+        public bool IsRouteScenario => FindSet() != null;
+
+        /// <summary>兼容第 55 轮的接口：纸张情景是否走双路线。</summary>
+        public bool IsPaperScenario => IsRouteScenario && CurrentScenarioName.Contains("纸张");
 
         public bool IsLead
         {
@@ -112,12 +175,16 @@ namespace FireSafety
         public string BurningRouteLabel => BurningRouteIndex < 0 ? "" : RouteLabel(BurningRouteIndex);
         public string SafeRouteLabel => SafeRouteIndex < 0 ? "" : RouteLabel(SafeRouteIndex);
         public string FireStageLabel => CurrentFireStage == FireStage.Incipient ? "火势初起" : "火势已蔓延";
-        public FireSource ActiveFire => BurningRouteIndex >= 0 && routeFires != null && BurningRouteIndex < routeFires.Length
-            ? routeFires[BurningRouteIndex] : null;
+        public FireSource ActiveFire
+        {
+            get
+            {
+                var f = FireAt(BurningRouteIndex);
+                return f;
+            }
+        }
 
         static int _lastRandomRoute = -1;
-
-        readonly List<UnityAction> _noop = new List<UnityAction>();
 
         void Awake()
         {
@@ -138,12 +205,111 @@ namespace FireSafety
             if (exitDoor == null) exitDoor = FindObjectOfType<ExitDoor>(true);
         }
 
-        /// <summary>正式演练开始时调用。纸张情景才选路/判定；其它情景只收掉路线火。</summary>
+        // ---------------- 路线表解析 ----------------
+
+        /// <summary>按当前情景短名在 routeSets 里找配置；找不到时回落到第 55 轮的纸张旧字段。</summary>
+        public RouteSet FindSet()
+        {
+            string name = CurrentScenarioName;
+            if (string.IsNullOrEmpty(name)) return null;
+            if (routeSets != null)
+            {
+                for (int i = 0; i < routeSets.Length; i++)
+                {
+                    var s = routeSets[i];
+                    if (s == null || string.IsNullOrEmpty(s.scenarioKey)) continue;
+                    if (name.Contains(s.scenarioKey)) return s;
+                }
+            }
+            if (name.Contains("纸张") && HasLegacyPaperConfig) return BuildLegacyPaperSet();
+            return null;
+        }
+
+        bool HasLegacyPaperConfig =>
+            (routeFires != null && routeFires.Length >= 2 && routeFires[0] != null)
+            || (routePoints != null && routePoints.Length >= 2 && routePoints[0] != null);
+
+        RouteSet _legacy;
+
+        RouteSet BuildLegacyPaperSet()
+        {
+            if (_legacy != null) return _legacy;
+            _legacy = new RouteSet
+            {
+                scenarioKey = "纸张",
+                labelA = "路线 1「经门直达」",
+                labelB = "路线 2「绕行通道」",
+                headA = "路线 1 · 经门直达",
+                headB = "路线 2 · 绕行通道",
+                splitPoint = splitPoint,
+                routeAAnchors = doorRouteAnchors,
+                routeBAnchors = bypassRouteAnchors,
+                fires = routeFires,
+                smokes = routeSmokes,
+                points = routePoints,
+                blockers = routeBlockers,
+                signA = doorSignText,
+                signB = bypassSignText,
+                extinguisher = routeExtinguisher,
+                extinguisherHome = routeExtinguisherHome,
+                extinguisherStand = routeExtinguisherStand,
+                extinguisherKind = ExtinguisherKind.PowderABC,
+                quizSetIndex = 4,
+                doorRouteIndex = (int)Route.Door,
+                fireTip = "这是 A 类固体火灾，也是疏散通道上的障碍物",
+                knowledgeTip = "初期灭火只对「火焰未及顶棚」的小火有效；通道、出口前不得堆物"
+            };
+            return _legacy;
+        }
+
+        FireSource FireAt(int i)
+        {
+            var s = FindSet();
+            var arr = s != null ? s.fires : null;
+            return arr != null && i >= 0 && i < arr.Length ? arr[i] : null;
+        }
+
+        ParticleSystem SmokeAt(int i)
+        {
+            var s = FindSet();
+            var arr = s != null ? s.smokes : null;
+            return arr != null && i >= 0 && i < arr.Length ? arr[i] : null;
+        }
+
+        ExtinguishPoint PointAt(int i)
+        {
+            var s = FindSet();
+            var arr = s != null ? s.points : null;
+            return arr != null && i >= 0 && i < arr.Length ? arr[i] : null;
+        }
+
+        Collider BlockerAt(int i)
+        {
+            var s = FindSet();
+            var arr = s != null ? s.blockers : null;
+            return arr != null && i >= 0 && i < arr.Length ? arr[i] : null;
+        }
+
+        Text SignAt(int i)
+        {
+            var s = FindSet();
+            if (s == null) return null;
+            return i == 0 ? s.signA : s.signB;
+        }
+
+        /// <summary>该路线是否要穿过 door_b。</summary>
+        bool RouteUsesRoomDoor(int i)
+        {
+            var s = FindSet();
+            return s != null && s.doorRouteIndex == i;
+        }
+
+        /// <summary>正式演练开始时调用。当前情景有路线表才选路/判定；其它情景只收掉路线火。</summary>
         public void PrepareForFormalRun()
         {
             Resolve();
             ResetRouteSet();
-            if (!IsPaperScenario)
+            if (!IsRouteScenario)
             {
                 IsConfigured = false;
                 return;
@@ -199,7 +365,7 @@ namespace FireSafety
 
             UpdateSigns();
             if (verboseLogs)
-                Debug.Log("[PaperRoute] 本次随机：" + RouteLabel(route) + " / " + FireStageLabel
+                Debug.Log("[RouteFire] " + CurrentScenarioName + " 本次随机：" + RouteLabel(route) + " / " + FireStageLabel
                           + "（age=" + FireAgeSeconds.ToString("F0") + "s, area=" + FireAreaM2.ToString("F2")
                           + "㎡, smoke=" + SmokeLayerHeight.ToString("F2") + "m）");
         }
@@ -231,22 +397,23 @@ namespace FireSafety
         }
 
         /// <summary>
-        /// 第 2 阶段进入纸张区路线时调用。
+        /// 第 2 阶段进入撤离路线时调用（三个情景同一入口）。
         /// evacuationOnly = true 表示玩家已经选择报警后直接撤离，不再允许折返灭火。
         /// </summary>
         public void BeginRoutePhase(bool evacuationOnly = false)
         {
             Resolve();
             if (!IsConfigured) PrepareForFormalRun();
-            if (!IsPaperScenario || BurningRouteIndex < 0 || RouteFireStarted) return;
+            if (!IsRouteScenario || BurningRouteIndex < 0 || RouteFireStarted) return;
 
             RouteFireStarted = true;
             AttackAuthorized = !evacuationOnly && IsLead && CurrentFireStage == FireStage.Incipient;
 
-            var fire = routeFires[BurningRouteIndex];
-            var smoke = routeSmokes[BurningRouteIndex];
-            var point = routePoints[BurningRouteIndex];
-            var blocker = routeBlockers[BurningRouteIndex];
+            var fire = FireAt(BurningRouteIndex);
+            var smoke = SmokeAt(BurningRouteIndex);
+            var point = PointAt(BurningRouteIndex);
+            var blocker = BlockerAt(BurningRouteIndex);
+            var set = FindSet();
 
             if (fire != null)
             {
@@ -255,7 +422,7 @@ namespace FireSafety
                 fire.onExtinguished.AddListener(OnRouteFireExtinguished);
                 fire.onExtinguishBlocked.RemoveListener(OnRouteFireBlocked);
                 fire.onExtinguishBlocked.AddListener(OnRouteFireBlocked);
-                fire.lockHint = "纸张路线火：对准火焰根部，左右扫射覆盖";
+                fire.lockHint = "路线火：对准火焰根部，左右扫射覆盖";
                 fire.extinguishThreshold = CurrentFireStage == FireStage.Incipient ? 2.6f : 4.0f;
                 fire.SetExtinguishLocked(!AttackAuthorized);
                 ApplyFirePresentation(fire, CurrentFireStage);
@@ -291,13 +458,15 @@ namespace FireSafety
                 {
                     arrows.showAlternateExitRoute = false;
                     Transform approach = point != null ? point.transform
-                        : (routeExtinguisher != null ? routeExtinguisher.transform : fire.transform);
+                        : (set != null && set.extinguisher != null ? set.extinguisher.transform : fire.transform);
                     arrows.BeginTargetGuidance(approach);
                 }
-                AdviceText = "你是初期响应负责人，且火势仍在初起：取路线设备柜的 ABC 干粉灭火器，站到青色圆环，灭火后沿 " + RouteLabel(BurningRouteIndex) + " 继续撤离。";
+                string kindName = set != null ? ExtinguisherKindInfo.Name(set.extinguisherKind) : "ABC 干粉";
+                AdviceText = "你是初期响应负责人，且火势仍在初起：取就近的 " + kindName
+                    + " 灭火器，站到青色圆环，灭火后沿 " + RouteLabel(BurningRouteIndex) + " 继续撤离。";
                 ShowToast("【系统火情判定】" + DecisionText + "\n" + AdviceText, 8f);
                 Hint(AdviceText);
-                if (verboseLogs) Debug.Log("[PaperRoute] 初起 + 负责人：允许灭火，等待干粉扑灭后继续原路线。");
+                if (verboseLogs) Debug.Log("[RouteFire] 初起 + 负责人：允许灭火，等待扑灭后继续原路线。");
             }
             else
             {
@@ -305,7 +474,7 @@ namespace FireSafety
                 if (fire != null) fire.SetExtinguishLocked(true);
                 AdviceText = BuildRedirectAdvice(evacuationOnly);
                 RedirectToSafeRoute(AdviceText, true);
-                if (verboseLogs) Debug.Log("[PaperRoute] 不满足初期灭火条件：改走 " + SafeRouteLabel + "。");
+                if (verboseLogs) Debug.Log("[RouteFire] 不满足初期灭火条件：改走 " + SafeRouteLabel + "。");
             }
         }
 
@@ -325,7 +494,7 @@ namespace FireSafety
             int safe = SafeRouteIndex;
             if (safe < 0) return;
 
-            if (safe == (int)Route.Door && roomDoor != null) roomDoor.Open();
+            if (RouteUsesRoomDoor(safe) && roomDoor != null) roomDoor.Open();
             UnlockExit("安全出口已解锁：沿 " + RouteLabel(safe) + " 到出口，右击门扇开门后撤到集合点");
             GuideAlongRoute(safe);
 
@@ -360,21 +529,21 @@ namespace FireSafety
             if (!RouteFireStarted || RouteFireCleared) return;
             RouteFireCleared = true;
 
-            var fire = routeFires[BurningRouteIndex];
+            var fire = FireAt(BurningRouteIndex);
             if (fire != null)
             {
                 fire.onExtinguished.RemoveListener(OnRouteFireExtinguished);
                 fire.onExtinguishBlocked.RemoveListener(OnRouteFireBlocked);
             }
-            var smoke = routeSmokes[BurningRouteIndex];
+            var smoke = SmokeAt(BurningRouteIndex);
             if (smoke != null) smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var point = routePoints[BurningRouteIndex];
+            var point = PointAt(BurningRouteIndex);
             if (point != null) point.gameObject.SetActive(false);
-            var blocker = routeBlockers[BurningRouteIndex];
+            var blocker = BlockerAt(BurningRouteIndex);
             if (blocker != null) blocker.enabled = false;
 
-            // 火灭后沿“起火路线”继续走：路线 1 打开 room door；路线 2 本来就是开放通道。
-            if (BurningRouteIndex == (int)Route.Door && roomDoor != null) roomDoor.Open();
+            // 火灭后沿“起火路线”继续走：穿门路线需要把 door_b 打开。
+            if (RouteUsesRoomDoor(BurningRouteIndex) && roomDoor != null) roomDoor.Open();
 
             UnlockExit("火已扑灭：沿原起火路线 " + RouteLabel(BurningRouteIndex) + " 继续走到安全出口，右击门扇开门");
             GuideAlongRoute(BurningRouteIndex);
@@ -388,7 +557,7 @@ namespace FireSafety
             if (flow != null)
                 flow.BeginEvacuation("初期灭火成功，沿原路线" + RouteLabel(BurningRouteIndex) + "继续撤离", false, false);
 
-            if (verboseLogs) Debug.Log("[PaperRoute] 路线火已灭，继续沿 " + RouteLabel(BurningRouteIndex) + " 撤离。");
+            if (verboseLogs) Debug.Log("[RouteFire] 路线火已灭，继续沿 " + RouteLabel(BurningRouteIndex) + " 撤离。");
         }
 
         void UnlockExit(string hint)
@@ -414,10 +583,11 @@ namespace FireSafety
 
         Vector3[] BuildRoutePoints(int routeIndex)
         {
-            var anchors = routeIndex == (int)Route.Door ? doorRouteAnchors : bypassRouteAnchors;
+            var set = FindSet();
+            var anchors = set == null ? null : (routeIndex == (int)Route.Door ? set.routeAAnchors : set.routeBAnchors);
             int extra = anchors != null ? anchors.Length : 0;
             var points = new Vector3[extra + 2];
-            Vector3 start = splitPoint != null ? splitPoint.position : transform.position;
+            Vector3 start = set != null && set.splitPoint != null ? set.splitPoint.position : transform.position;
             start.y = 0.02f;
             points[0] = start;
             for (int i = 0; i < extra; i++)
@@ -477,14 +647,17 @@ namespace FireSafety
 
         void MoveRouteExtinguisherToStand()
         {
-            if (routeExtinguisher == null || routeExtinguisherStand == null) return;
-            var grab = routeExtinguisher.grab;
+            var set = FindSet();
+            if (set == null || set.extinguisher == null) return;
+            var ext = set.extinguisher;
+
+            var grab = ext.grab;
             if (grab != null && grab.IsHeld)
             {
                 grab.ReleaseExternal();
                 grab.ForceRelease();
             }
-            var rb = routeExtinguisher.GetComponent<Rigidbody>();
+            var rb = ext.GetComponent<Rigidbody>();
             if (rb != null)
             {
                 rb.isKinematic = true;
@@ -492,20 +665,29 @@ namespace FireSafety
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }
-            var t = routeExtinguisher.transform;
+            var t = ext.transform;
             t.SetParent(null, true);
-            t.position = routeExtinguisherStand.position;
-            t.rotation = Quaternion.identity;
-            routeExtinguisher.SetQuizSet(4, true);
-            routeExtinguisher.SetKind(ExtinguisherKind.PowderABC, true);
-            routeExtinguisher.gameObject.SetActive(true);
+            if (set.extinguisherStand != null)
+            {
+                t.position = set.extinguisherStand.position;
+                t.rotation = Quaternion.identity;
+            }
+            else if (set.extinguisherHome != null)
+            {
+                t.position = set.extinguisherHome.position;
+                t.rotation = set.extinguisherHome.rotation;
+            }
+            ext.SetQuizSet(set.quizSetIndex, true);
+            ext.SetKind(set.extinguisherKind, true);
+            ext.gameObject.SetActive(true);
         }
 
         void ResetRouteSet()
         {
+            var set = FindSet();
             for (int i = 0; i < 2; i++)
             {
-                var fire = routeFires != null && i < routeFires.Length ? routeFires[i] : null;
+                var fire = set != null ? FireAt(i) : null;
                 if (fire != null)
                 {
                     fire.onExtinguished.RemoveListener(OnRouteFireExtinguished);
@@ -514,28 +696,28 @@ namespace FireSafety
                     fire.SetExtinguishLocked(false);
                     fire.gameObject.SetActive(false);
                 }
-                var smoke = routeSmokes != null && i < routeSmokes.Length ? routeSmokes[i] : null;
+                var smoke = set != null ? SmokeAt(i) : null;
                 if (smoke != null)
                 {
                     smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 }
-                var point = routePoints != null && i < routePoints.Length ? routePoints[i] : null;
+                var point = set != null ? PointAt(i) : null;
                 if (point != null) point.gameObject.SetActive(false);
-                var blocker = routeBlockers != null && i < routeBlockers.Length ? routeBlockers[i] : null;
+                var blocker = set != null ? BlockerAt(i) : null;
                 if (blocker != null) blocker.enabled = false;
             }
 
-            if (routeExtinguisher != null && routeExtinguisherHome != null)
+            if (set != null && set.extinguisher != null && set.extinguisherHome != null)
             {
-                var grab = routeExtinguisher.grab;
+                var grab = set.extinguisher.grab;
                 if (grab != null && grab.IsHeld)
                 {
                     grab.ReleaseExternal();
                     grab.ForceRelease();
                 }
-                routeExtinguisher.transform.SetParent(null, true);
-                routeExtinguisher.transform.position = routeExtinguisherHome.position;
-                routeExtinguisher.transform.rotation = routeExtinguisherHome.rotation;
+                set.extinguisher.transform.SetParent(null, true);
+                set.extinguisher.transform.position = set.extinguisherHome.position;
+                set.extinguisher.transform.rotation = set.extinguisherHome.rotation;
             }
 
             if (arrows != null)
@@ -553,30 +735,40 @@ namespace FireSafety
 
         void HideSigns()
         {
+            var set = FindSet();
+            if (set != null)
+            {
+                if (set.signA != null) set.signA.gameObject.SetActive(false);
+                if (set.signB != null) set.signB.gameObject.SetActive(false);
+                return;
+            }
             if (doorSignText != null) doorSignText.gameObject.SetActive(false);
             if (bypassSignText != null) bypassSignText.gameObject.SetActive(false);
         }
 
         void UpdateSigns()
         {
-            if (doorSignText != null) doorSignText.gameObject.SetActive(true);
-            if (bypassSignText != null) bypassSignText.gameObject.SetActive(true);
+            var set = FindSet();
+            if (set == null) return;
+            if (set.signA != null) set.signA.gameObject.SetActive(true);
+            if (set.signB != null) set.signB.gameObject.SetActive(true);
 
-            if (doorSignText != null)
+            if (set.signA != null)
             {
-                doorSignText.text = SignText((int)Route.Door);
-                doorSignText.color = SignColor((int)Route.Door);
+                set.signA.text = SignText(0);
+                set.signA.color = SignColor(0);
             }
-            if (bypassSignText != null)
+            if (set.signB != null)
             {
-                bypassSignText.text = SignText((int)Route.Bypass);
-                bypassSignText.color = SignColor((int)Route.Bypass);
+                set.signB.text = SignText(1);
+                set.signB.color = SignColor(1);
             }
         }
 
         string SignText(int routeIndex)
         {
-            string head = routeIndex == (int)Route.Door ? "路线 1 · 经门直达" : "路线 2 · 绕行通道";
+            var set = FindSet();
+            string head = set == null ? "" : (routeIndex == (int)Route.Door ? set.headA : set.headB);
             if (!RouteFireStarted) return head;
             if (routeIndex == BurningRouteIndex)
             {
@@ -598,7 +790,9 @@ namespace FireSafety
 
         string RouteLabel(int routeIndex)
         {
-            return routeIndex == (int)Route.Door ? "路线 1「经门直达」" : "路线 2「绕行通道」";
+            var set = FindSet();
+            if (set == null) return routeIndex == (int)Route.Door ? "路线 1" : "路线 2";
+            return routeIndex == (int)Route.Door ? set.labelA : set.labelB;
         }
 
         void Hint(string text)
@@ -617,7 +811,7 @@ namespace FireSafety
 
         public bool ConfigureForTest(int route, int stage, bool lead, bool evacuationOnly = false)
         {
-            if (!IsPaperScenario) return false;
+            if (!IsRouteScenario) return false;
             forcedRoute = Mathf.Clamp(route, 0, 1);
             forcedStage = Mathf.Clamp(stage, 0, 1);
             useLeadOverrideForTest = true;

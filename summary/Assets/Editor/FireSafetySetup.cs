@@ -140,6 +140,9 @@ namespace FireSafety.EditorTools
             // 11.5 第 55 轮：纸张档案情景的双路线随机火情（经门 / 绕行、初起 / 已蔓延）
             SetupPaperRoutes();
 
+            // 11.55 第 57 轮：电气（配电柜）与茶水间（小家电）也扩成双路线随机火情
+            SetupRound57Routes();
+
             // 11.6 第 56 轮：请求支援呼叫点 / 分级危险反馈 / 集合点引导锚点
             SetupRound56();
 
@@ -3969,6 +3972,310 @@ namespace FireSafety.EditorTools
                       + "，路线2绕行=" + bypassFirePos.ToString("F2")
                       + "，专用干粉瓶=" + (route.routeExtinguisher != null ? route.routeExtinguisher.name : "null")
                       + "，路径线=2 条");
+        }
+
+        /// <summary>
+        /// 第 57 轮：把「双路线随机火情」从纸张情景扩到电气（配电柜）与茶水间（小家电）。
+        ///   电气  ：路线 1「北廊直行」/ 路线 2「中庭绕行」，两条都在北侧大厅内、各自被真实家具夹成一条通道；
+        ///   茶水间：路线 1「经门直达」穿 door_b / 路线 2「西侧绕行」走西侧开口，靠墙分隔，阻挡成立。
+        /// 所有坐标按第 57 轮场景侦查（Logs/r57_recon.txt）的家具包围盒避开桌椅，火源不会陷进模型里。
+        /// </summary>
+        static void SetupRound57Routes()
+        {
+            var template = GameObject.Find("BaseFire000");
+            var root = GameObject.Find("PaperRouteScenario");
+            if (root == null)
+            {
+                Debug.LogWarning("[Setup] 缺少 PaperRouteScenario，跳过第 57 轮路线装配");
+                return;
+            }
+            var route = root.GetComponent<PaperRouteScenario>();
+            if (route == null) route = root.AddComponent<PaperRouteScenario>();
+
+            var anchors = GameObject.Find("RouteAnchors57");
+            if (anchors == null) anchors = new GameObject("RouteAnchors57");
+
+            // ---------- 电气：分叉在配电柜正前方，两条通道分别走北侧与中部 ----------
+            var elSplit = EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_Split", new Vector3(-2.40f, 0.02f, 2.05f));
+            var elA = new[]
+            {
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_A1", new Vector3(-1.45f, 0.02f, 2.42f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_A2", new Vector3(1.60f, 0.02f, 2.30f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_A3", new Vector3(3.90f, 0.02f, 2.28f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_A4", new Vector3(4.45f, 0.02f, 1.58f))
+            };
+            var elB = new[]
+            {
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_B1", new Vector3(-1.30f, 0.02f, 1.22f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_B2", new Vector3(1.60f, 0.02f, 1.15f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_B3", new Vector3(3.95f, 0.02f, 1.08f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Electrical_B4", new Vector3(4.50f, 0.02f, 1.03f))
+            };
+
+            var elFireA = EnsureScenarioFire("Route57ElectricalFire_A", new Vector3(1.60f, 0.04f, 2.30f), template, 0.30f,
+                "北侧通道的电缆盘与纸箱在燃烧！这是 E 类电气火灾，只能用 CO₂（不导电、无残留）");
+            var elFireB = EnsureScenarioFire("Route57ElectricalFire_B", new Vector3(1.60f, 0.04f, 1.15f), template, 0.30f,
+                "大厅中部通道的插排与纸箱在燃烧！这是 E 类电气火灾，只能用 CO₂（不导电、无残留）");
+            SetupRouteFireStory(elFireA.transform, "电缆盘");
+            SetupRouteFireStory(elFireB.transform, "插排纸箱");
+
+            var elSmokeA = EnsureScenarioSmoke("Route57ElectricalSmoke_A",
+                new Vector3(1.60f, 1.00f, 2.30f), new Color(0.20f, 0.20f, 0.22f, 0.70f), 9f);
+            var elSmokeB = EnsureScenarioSmoke("Route57ElectricalSmoke_B",
+                new Vector3(1.60f, 1.00f, 1.15f), new Color(0.20f, 0.20f, 0.22f, 0.70f), 9f);
+
+            var elPointA = EnsureExtinguishPoint("ExtinguishPoint_Route57Electrical_A",
+                new Vector3(-0.20f, 0.02f, 2.30f), elFireA).GetComponent<ExtinguishPoint>();
+            var elPointB = EnsureExtinguishPoint("ExtinguishPoint_Route57Electrical_B",
+                new Vector3(-0.20f, 0.02f, 1.15f), elFireB).GetComponent<ExtinguishPoint>();
+
+            var elBlockA = EnsurePaperRouteBlocker("Route57ElectricalBlocker_A",
+                new Vector3(1.60f, 1.10f, 2.30f), new Vector3(1.50f, 2.20f, 0.95f));
+            var elBlockB = EnsurePaperRouteBlocker("Route57ElectricalBlocker_B",
+                new Vector3(1.60f, 1.10f, 1.15f), new Vector3(1.50f, 2.20f, 0.85f));
+
+            // ---------- 茶水间：分叉在南侧通道，两条路线分别穿 door_b / 走西侧开口 ----------
+            var panSplit = EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_Split", new Vector3(3.30f, 0.02f, -1.30f));
+            var panA = new[]
+            {
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A1", new Vector3(2.35f, 0.02f, -1.25f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A2", new Vector3(2.20f, 0.02f, -0.45f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A3", new Vector3(2.20f, 0.02f, 0.80f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A4", new Vector3(4.40f, 0.02f, 1.05f))
+            };
+            var panB = new[]
+            {
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B1", new Vector3(2.35f, 0.02f, -1.28f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B2", new Vector3(0.20f, 0.02f, -1.40f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B3", new Vector3(-2.40f, 0.02f, -1.30f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B4", new Vector3(-2.40f, 0.02f, 0.35f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B5", new Vector3(0.60f, 0.02f, 1.30f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B6", new Vector3(3.60f, 0.02f, 1.28f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B7", new Vector3(4.45f, 0.02f, 1.05f))
+            };
+
+            var panFireA = EnsureScenarioFire("Route57PantryFire_A", new Vector3(2.20f, 0.04f, -0.45f), template, 0.28f,
+                "门洞里堆放的包装纸箱在燃烧！这是 A 类固体火灾，也是撤离通道上的直接障碍");
+            var panFireB = EnsureScenarioFire("Route57PantryFire_B", new Vector3(-2.40f, 0.04f, 0.30f), template, 0.28f,
+                "西侧开口的垃圾袋与纸箱在燃烧！这是 A 类固体火灾，也是撤离通道上的直接障碍");
+            SetupRouteFireStory(panFireA.transform, "门洞纸箱");
+            SetupRouteFireStory(panFireB.transform, "西侧垃圾");
+
+            var panSmokeA = EnsureScenarioSmoke("Route57PantrySmoke_A",
+                new Vector3(2.20f, 0.95f, -0.45f), new Color(0.24f, 0.24f, 0.26f, 0.70f), 9f);
+            var panSmokeB = EnsureScenarioSmoke("Route57PantrySmoke_B",
+                new Vector3(-2.40f, 0.95f, 0.30f), new Color(0.24f, 0.24f, 0.26f, 0.70f), 9f);
+
+            var panPointA = EnsureExtinguishPoint("ExtinguishPoint_Route57Pantry_A",
+                new Vector3(2.20f, 0.02f, -2.20f), panFireA).GetComponent<ExtinguishPoint>();
+            var panPointB = EnsureExtinguishPoint("ExtinguishPoint_Route57Pantry_B",
+                new Vector3(-2.40f, 0.02f, -1.55f), panFireB).GetComponent<ExtinguishPoint>();
+
+            var panBlockA = EnsurePaperRouteBlocker("Route57PantryBlocker_A",
+                new Vector3(2.20f, 1.10f, -0.45f), new Vector3(1.05f, 2.20f, 0.62f));
+            var panBlockB = EnsurePaperRouteBlocker("Route57PantryBlocker_B",
+                new Vector3(-2.40f, 1.10f, 0.35f), new Vector3(2.60f, 2.20f, 0.60f));
+
+            foreach (var p in new[] { elPointA, elPointB, panPointA, panPointB })
+                if (p != null) p.gameObject.SetActive(false);
+            foreach (var b in new[] { elBlockA, elBlockB, panBlockA, panBlockB })
+                if (b != null) b.enabled = false;
+            foreach (var s in new[] { elSmokeA, elSmokeB, panSmokeA, panSmokeB })
+                if (s != null) s.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            // ---------- 灭火器：电气沿用 CO₂ 瓶 01，茶水间沿用水基瓶 03，都不搬设备架 ----------
+            Transform elHome = null, panHome = null;
+            var ext01 = GameObject.Find("Extinguisher01");
+            if (ext01 != null)
+                elHome = EnsurePaperRouteAnchor(anchors.transform, "Extinguisher01_Home57",
+                    new Vector3(ext01.transform.position.x, ext01.transform.position.y, ext01.transform.position.z));
+            var ext03 = GameObject.Find("Extinguisher03");
+            if (ext03 != null)
+                panHome = EnsurePaperRouteAnchor(anchors.transform, "Extinguisher03_Home57",
+                    new Vector3(ext03.transform.position.x, ext03.transform.position.y, ext03.transform.position.z));
+            if (elHome != null && ext01 != null) elHome.rotation = ext01.transform.rotation;
+            if (panHome != null && ext03 != null) panHome.rotation = ext03.transform.rotation;
+
+            // ---------- 路线状态牌 ----------
+            var elSignA = BuildPaperRouteSign("Route57Sign_Electrical_A",
+                new Vector3(-1.95f, 0f, 2.55f), 90f, new Color(1f, 0.74f, 0.12f), "路线 1 · 北廊直行");
+            var elSignB = BuildPaperRouteSign("Route57Sign_Electrical_B",
+                new Vector3(-1.95f, 0f, 1.00f), 90f, new Color(0.10f, 0.82f, 0.96f), "路线 2 · 中庭绕行");
+            var panSignA = BuildPaperRouteSign("Route57Sign_Pantry_A",
+                new Vector3(2.70f, 0f, -2.05f), -90f, new Color(1f, 0.74f, 0.12f), "路线 1 · 经门直达");
+            var panSignB = BuildPaperRouteSign("Route57Sign_Pantry_B",
+                new Vector3(0.55f, 0f, -2.05f), -90f, new Color(0.10f, 0.82f, 0.96f), "路线 2 · 西侧绕行");
+
+            // ---------- 韩国官方口径知识牌 ----------
+            BuildRouteKnowledgePlaque("Route57Plaque_Electrical", new Vector3(-3.30f, 0f, 1.15f), -90f,
+                "电气火灾 · 韩国 NFTC 101\n① 先断总闸再灭火\n② CO₂ 不导电、无残留，适用配电柜/电缆\n③ 通道与出口前禁止堆放纸箱");
+            BuildRouteKnowledgePlaque("Route57Plaque_Pantry", new Vector3(3.95f, 0f, -2.45f), 180f,
+                "食用油·小家电火 · NFTC 101\n① 先断电，锅盖/灭火毯覆盖断氧\n② 湿化学（K급）灭火器：冷却+皂化，禁止泼水\n③ 出口前保持 1.2 m 净宽");
+
+            // ---------- 地面路线虚线 ----------
+            BuildPaperRouteDashes("Route57Line_Electrical_A", new[]
+            {
+                new Vector3(-2.40f, 0.02f, 2.05f),
+                new Vector3(-1.45f, 0.02f, 2.42f),
+                new Vector3(1.60f, 0.02f, 2.30f),
+                new Vector3(3.90f, 0.02f, 2.28f),
+                new Vector3(4.45f, 0.02f, 1.58f),
+                new Vector3(5.25f, 0.02f, 1.02f)
+            }, new Color(1f, 0.72f, 0.10f), "Route57ElectricalLineA");
+            BuildPaperRouteDashes("Route57Line_Electrical_B", new[]
+            {
+                new Vector3(-2.40f, 0.02f, 2.05f),
+                new Vector3(-1.30f, 0.02f, 1.22f),
+                new Vector3(1.60f, 0.02f, 1.15f),
+                new Vector3(3.95f, 0.02f, 1.08f),
+                new Vector3(4.50f, 0.02f, 1.03f),
+                new Vector3(5.25f, 0.02f, 1.02f)
+            }, new Color(0.10f, 0.82f, 0.96f), "Route57ElectricalLineB");
+            BuildPaperRouteDashes("Route57Line_Pantry_A", new[]
+            {
+                new Vector3(3.30f, 0.02f, -1.30f),
+                new Vector3(2.35f, 0.02f, -1.25f),
+                new Vector3(2.20f, 0.02f, -0.45f),
+                new Vector3(2.20f, 0.02f, 0.80f),
+                new Vector3(4.40f, 0.02f, 1.05f),
+                new Vector3(5.25f, 0.02f, 1.02f)
+            }, new Color(1f, 0.72f, 0.10f), "Route57PantryLineA");
+            BuildPaperRouteDashes("Route57Line_Pantry_B", new[]
+            {
+                new Vector3(3.30f, 0.02f, -1.30f),
+                new Vector3(2.35f, 0.02f, -1.28f),
+                new Vector3(0.20f, 0.02f, -1.40f),
+                new Vector3(-2.40f, 0.02f, -1.30f),
+                new Vector3(-2.40f, 0.02f, 0.35f),
+                new Vector3(0.60f, 0.02f, 1.30f),
+                new Vector3(3.60f, 0.02f, 1.28f),
+                new Vector3(4.45f, 0.02f, 1.05f),
+                new Vector3(5.25f, 0.02f, 1.02f)
+            }, new Color(0.10f, 0.82f, 0.96f), "Route57PantryLineB");
+
+            // ---------- 写回路线表 ----------
+            var paperSet = new RouteSet
+            {
+                scenarioKey = "纸张",
+                labelA = "路线 1「经门直达」",
+                labelB = "路线 2「绕行通道」",
+                headA = "路线 1 · 经门直达",
+                headB = "路线 2 · 绕行通道",
+                splitPoint = route.splitPoint,
+                routeAAnchors = route.doorRouteAnchors,
+                routeBAnchors = route.bypassRouteAnchors,
+                fires = route.routeFires,
+                smokes = route.routeSmokes,
+                points = route.routePoints,
+                blockers = route.routeBlockers,
+                signA = route.doorSignText,
+                signB = route.bypassSignText,
+                extinguisher = route.routeExtinguisher,
+                extinguisherHome = route.routeExtinguisherHome,
+                extinguisherStand = route.routeExtinguisherStand,
+                extinguisherKind = ExtinguisherKind.PowderABC,
+                quizSetIndex = 4,
+                doorRouteIndex = 0,
+                fireTip = "A 类固体火灾（纸箱 / 废纸）",
+                knowledgeTip = "初期灭火只对火焰未及顶棚的小火有效；通道与出口前不得堆物"
+            };
+
+            var elSet = new RouteSet
+            {
+                scenarioKey = "电气",
+                labelA = "路线 1「北廊直行」",
+                labelB = "路线 2「中庭绕行」",
+                headA = "路线 1 · 北廊直行",
+                headB = "路线 2 · 中庭绕行",
+                splitPoint = elSplit,
+                routeAAnchors = elA,
+                routeBAnchors = elB,
+                fires = new[] { elFireA, elFireB },
+                smokes = new[] { elSmokeA, elSmokeB },
+                points = new[] { elPointA, elPointB },
+                blockers = new Collider[] { elBlockA, elBlockB },
+                signA = elSignA,
+                signB = elSignB,
+                extinguisher = ext01 != null ? ext01.GetComponent<Extinguisher>() : null,
+                extinguisherHome = elHome,
+                extinguisherStand = null,
+                extinguisherKind = ExtinguisherKind.CO2,
+                quizSetIndex = 4,
+                doorRouteIndex = -1,
+                fireTip = "E 类电气火灾（电缆盘 / 插排）",
+                knowledgeTip = "电气火灾先断电；CO₂ 不导电、无残留，禁止用水"
+            };
+
+            var panSet = new RouteSet
+            {
+                scenarioKey = "茶水间",
+                labelA = "路线 1「经门直达」",
+                labelB = "路线 2「西侧绕行」",
+                headA = "路线 1 · 经门直达",
+                headB = "路线 2 · 西侧绕行",
+                splitPoint = panSplit,
+                routeAAnchors = panA,
+                routeBAnchors = panB,
+                fires = new[] { panFireA, panFireB },
+                smokes = new[] { panSmokeA, panSmokeB },
+                points = new[] { panPointA, panPointB },
+                blockers = new Collider[] { panBlockA, panBlockB },
+                signA = panSignA,
+                signB = panSignB,
+                extinguisher = ext03 != null ? ext03.GetComponent<Extinguisher>() : null,
+                extinguisherHome = panHome,
+                extinguisherStand = null,
+                extinguisherKind = ExtinguisherKind.WetChemical,
+                quizSetIndex = 4,
+                doorRouteIndex = 0,
+                fireTip = "A 类固体火灾（包装纸箱 / 垃圾袋）",
+                knowledgeTip = "水基（湿化学）灭火器对 A 类固体火同样有效；出口前保持 1.2 m 净宽"
+            };
+
+            route.routeSets = new[] { elSet, paperSet, panSet };
+
+            // 第 57 轮修复：六团路线火在场景里必须默认关掉。
+            //   火源仍是 active 时，FireHealthBar 会在「未点燃」状态把 100 的血条画在房间中央，
+            //   玩家一进场景就看到六个凭空悬浮的血条。火源只在 BeginRoutePhase 里才被打开。
+            foreach (var s in route.routeSets)
+            {
+                if (s == null || s.fires == null) continue;
+                foreach (var f in s.fires)
+                    if (f != null) f.gameObject.SetActive(false);
+            }
+
+            route.scenario = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
+            route.stageTwo = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>();
+            if (route.scenario != null) route.scenario.paperRoute = route;
+            if (route.stageTwo != null) route.stageTwo.paperRoute = route;
+
+            // 全局烟：把四条新路线火并入跟随列表，火灭后烟自然减弱
+            var lobby = GameObject.Find("LobbyGlobalSmoke");
+            if (lobby != null)
+            {
+                var lz = lobby.GetComponent<SmokeZone>();
+                if (lz != null)
+                {
+                    var old = lz.followFires ?? new FireSource[0];
+                    var add = new[] { elFireA, elFireB, panFireA, panFireB };
+                    var merged = new FireSource[old.Length + add.Length];
+                    for (int i = 0; i < old.Length; i++) merged[i] = old[i];
+                    for (int i = 0; i < add.Length; i++) merged[old.Length + i] = add[i];
+                    lz.followFires = merged;
+                }
+            }
+
+            EditorUtility.SetDirty(root);
+            Debug.Log("[Setup] ✔ 第 57 轮三情景双路线：电气(北廊/中庭) + 纸张(经门/绕行) + 茶水间(经门/西侧)，共 6 条路线、6 个火源");
+        }
+
+        /// <summary>第 57 轮：可自定义文案的立柱知识牌。</summary>
+        static void BuildRouteKnowledgePlaque(string name, Vector3 pos, float yaw, string text)
+        {
+            // 第 57 轮：22 号在 0.86 m 的牌面上只占中间一小条，1.2 米外读起来吃力；
+            //   按 56 轮求助牌（34 号）的实测口径放大到 30 号。
+            BuildPaperRouteBoard(name, pos, yaw, new Color(0.96f, 0.72f, 0.18f), 0.86f, 0.54f, 30, true,
+                text, 1.46f, 1.34f);
         }
 
         /// <summary>

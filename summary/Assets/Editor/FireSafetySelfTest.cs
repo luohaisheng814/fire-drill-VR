@@ -83,6 +83,8 @@ namespace FireSafety.EditorTools
             TestRound55Changes();
             Debug.Log("[TEST] >> 第56轮 请求支援 / 分级危险反馈 / 步骤指引 / 集合点报到结束");
             TestRound56Changes();
+            Debug.Log("[TEST] >> 第57轮 电气/茶水间双路线随机火情 / 六条路线装配 / 韩国口径知识牌");
+            TestRound57Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -2889,6 +2891,145 @@ namespace FireSafety.EditorTools
             Check("第55轮：路线知识牌包含韩国消防官方口径",
                 plaque != null && plaque.GetComponentInChildren<Text>(true) != null
                 && plaque.GetComponentInChildren<Text>(true).text.Contains("初期灭火"), "初期灭火 · 先判断再行动");
+        }
+
+        static void TestRound57Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            var route = UnityEngine.Object.FindFirstObjectByType<PaperRouteScenario>(FindObjectsInactive.Include);
+            Check("第57轮：场景中存在路线导演", route != null);
+            if (route == null) return;
+
+            var sets = route.routeSets;
+            Check("第57轮：路线表覆盖三个情景（电气 / 纸张 / 茶水间）",
+                sets != null && sets.Length == 3, sets == null ? "null" : "count=" + sets.Length);
+            if (sets == null || sets.Length != 3) return;
+
+            RouteSet Find(string key)
+            {
+                for (int i = 0; i < sets.Length; i++)
+                    if (sets[i] != null && sets[i].scenarioKey == key) return sets[i];
+                return null;
+            }
+
+            var el = Find("电气");
+            var paper = Find("纸张");
+            var pan = Find("茶水间");
+            Check("第57轮：三个情景的 key 都能命中", el != null && paper != null && pan != null);
+
+            foreach (var s in sets)
+            {
+                if (s == null) { Check("第57轮：路线表存在空项", false); continue; }
+                bool ok = s.splitPoint != null
+                          && s.fires != null && s.fires.Length == 2 && s.fires[0] != null && s.fires[1] != null
+                          && s.smokes != null && s.smokes.Length == 2
+                          && s.points != null && s.points.Length == 2 && s.points[0] != null && s.points[1] != null
+                          && s.blockers != null && s.blockers.Length == 2 && s.blockers[0] != null && s.blockers[1] != null
+                          && s.signA != null && s.signB != null
+                          && s.routeAAnchors != null && s.routeAAnchors.Length >= 2
+                          && s.routeBAnchors != null && s.routeBAnchors.Length >= 2;
+                Check("第57轮：" + s.scenarioKey + " 两条路线要素齐全（火/烟/点位/阻挡/状态牌/锚点）", ok);
+                Check("第57轮：" + s.scenarioKey + " 两条路线名称可读",
+                    !string.IsNullOrEmpty(s.labelA) && !string.IsNullOrEmpty(s.labelB)
+                    && s.labelA.Contains("路线 1") && s.labelB.Contains("路线 2"),
+                    s.labelA + " / " + s.labelB);
+                Check("第57轮：" + s.scenarioKey + " 两团路线火默认未点燃且隐藏",
+                    s.fires[0].startUnlit && s.fires[1].startUnlit
+                    && !s.fires[0].gameObject.activeSelf && !s.fires[1].gameObject.activeSelf);
+                Check("第57轮：" + s.scenarioKey + " 两个灭火点位默认隐藏",
+                    !s.points[0].gameObject.activeSelf && !s.points[1].gameObject.activeSelf);
+                Check("第57轮：" + s.scenarioKey + " 两块实体阻挡默认关闭",
+                    !s.blockers[0].enabled && !s.blockers[1].enabled);
+            }
+
+            Check("第57轮：电气路线火在配电柜东侧两条通道上",
+                el != null
+                && Vector3.Distance(el.fires[0].transform.position, new Vector3(1.60f, 0.04f, 2.30f)) < 0.05f
+                && Vector3.Distance(el.fires[1].transform.position, new Vector3(1.60f, 0.04f, 1.15f)) < 0.05f);
+            Check("第57轮：电气分叉在配电柜正前方（-2.40, 2.05）",
+                el != null && Vector3.Distance(el.splitPoint.position, new Vector3(-2.40f, 0.02f, 2.05f)) < 0.05f);
+            Check("第57轮：茶水间路线火分别封住 door_b 门洞与西侧开口",
+                pan != null
+                && Vector3.Distance(pan.fires[0].transform.position, new Vector3(2.20f, 0.04f, -0.45f)) < 0.05f
+                && Vector3.Distance(pan.fires[1].transform.position, new Vector3(-2.40f, 0.04f, 0.30f)) < 0.05f);
+            Check("第57轮：茶水间分叉在南侧通道（3.30, -1.30）",
+                pan != null && Vector3.Distance(pan.splitPoint.position, new Vector3(3.30f, 0.02f, -1.30f)) < 0.05f);
+            Check("第57轮：电气路线灭火剂为 CO₂（E 类不导电）",
+                el != null && el.extinguisherKind == ExtinguisherKind.CO2
+                && el.extinguisher != null && el.extinguisher.name == "Extinguisher01");
+            Check("第57轮：茶水间路线灭火剂为水基/湿化学",
+                pan != null && pan.extinguisherKind == ExtinguisherKind.WetChemical
+                && pan.extinguisher != null && pan.extinguisher.name == "Extinguisher03");
+            Check("第57轮：纸张路线仍为 ABC 干粉 04 号瓶",
+                paper != null && paper.extinguisherKind == ExtinguisherKind.PowderABC
+                && paper.extinguisher != null && paper.extinguisher.name == "Extinguisher04");
+            Check("第57轮：穿门路线登记正确（纸张/茶水间=路线 1，电气不穿门）",
+                paper != null && paper.doorRouteIndex == 0
+                && pan != null && pan.doorRouteIndex == 0
+                && el != null && el.doorRouteIndex == -1);
+            Check("第57轮：电气两块阻挡横跨通道（深度 ≥ 0.8 m）",
+                el != null
+                && (el.blockers[0] as BoxCollider) != null && (el.blockers[0] as BoxCollider).size.z >= 0.8f
+                && (el.blockers[1] as BoxCollider) != null && (el.blockers[1] as BoxCollider).size.z >= 0.8f);
+            Check("第57轮：茶水间西侧阻挡封住开口（宽度 ≥ 2.4 m）",
+                pan != null && (pan.blockers[1] as BoxCollider) != null
+                && (pan.blockers[1] as BoxCollider).size.x >= 2.4f);
+
+            var elLineA = GameObject.Find("Route57Line_Electrical_A");
+            var elLineB = GameObject.Find("Route57Line_Electrical_B");
+            var panLineA = GameObject.Find("Route57Line_Pantry_A");
+            var panLineB = GameObject.Find("Route57Line_Pantry_B");
+            Check("第57轮：四条新路线地面虚线已生成",
+                elLineA != null && elLineA.transform.childCount >= 8
+                && elLineB != null && elLineB.transform.childCount >= 8
+                && panLineA != null && panLineA.transform.childCount >= 6
+                && panLineB != null && panLineB.transform.childCount >= 10,
+                "dash=" + (elLineA != null ? elLineA.transform.childCount : -1) + "/"
+                + (elLineB != null ? elLineB.transform.childCount : -1) + "/"
+                + (panLineA != null ? panLineA.transform.childCount : -1) + "/"
+                + (panLineB != null ? panLineB.transform.childCount : -1));
+
+            var elPlaque = GameObject.Find("Route57Plaque_Electrical");
+            var panPlaque = GameObject.Find("Route57Plaque_Pantry");
+            var elPlaqueText = elPlaque != null ? elPlaque.GetComponentInChildren<Text>(true) : null;
+            var panPlaqueText = panPlaque != null ? panPlaque.GetComponentInChildren<Text>(true) : null;
+            Check("第57轮：电气知识牌写明先断电 + CO₂ + 韩国 NFTC 101",
+                elPlaqueText != null && elPlaqueText.text.Contains("NFTC 101")
+                && elPlaqueText.text.Contains("断总闸") && elPlaqueText.text.Contains("CO₂"));
+            Check("第57轮：茶水间知识牌写明断电覆盖 + 湿化学 + 禁止泼水",
+                panPlaqueText != null && panPlaqueText.text.Contains("湿化学")
+                && panPlaqueText.text.Contains("禁止泼水"));
+
+            var lobby = GameObject.Find("LobbyGlobalSmoke");
+            var lz = lobby != null ? lobby.GetComponent<SmokeZone>() : null;
+            int followed = lz != null && lz.followFires != null ? lz.followFires.Length : 0;
+            bool hasNew = false;
+            if (lz != null && lz.followFires != null && el != null)
+                foreach (var f in lz.followFires)
+                    if (f == el.fires[0] || f == el.fires[1]) { hasNew = true; break; }
+            Check("第57轮：全局烟跟随列表已并入新路线火", hasNew, "followFires=" + followed);
+
+            var drill = UnityEngine.Object.FindFirstObjectByType<DrillScenario>(FindObjectsInactive.Include);
+            // 编辑模式没有调用 StartFormal，CurrentScenario 必然是 null；这里改为校验
+            // 「三个情景的 shortName 都能在路线表里命中自己的 scenarioKey」（与运行时 FindSet 同一条匹配规则）。
+            int resolved = 0;
+            if (drill != null && drill.scenarios != null)
+            {
+                foreach (var sc in drill.scenarios)
+                {
+                    if (sc == null || string.IsNullOrEmpty(sc.shortName)) continue;
+                    for (int i = 0; i < sets.Length; i++)
+                    {
+                        if (sets[i] == null || string.IsNullOrEmpty(sets[i].scenarioKey)) continue;
+                        if (sc.shortName.Contains(sets[i].scenarioKey)) { resolved++; break; }
+                    }
+                }
+            }
+            Check("第57轮：三个情景都能在路线表里解析到自己的配置", resolved >= 3,
+                "resolved=" + resolved + " / scenarios=" + (drill != null && drill.scenarios != null ? drill.scenarios.Length : 0));
         }
 
         static void TestRound56Changes()

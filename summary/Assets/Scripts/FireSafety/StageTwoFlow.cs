@@ -215,11 +215,12 @@ namespace FireSafety
             if (arrows != null) arrows.BeginLobbyGuidance();
 
             // 第 55 轮：纸张档案情景走“双路线随机火情”而不是原来的门火/直冲出口。
-            if (paperRoute != null && paperRoute.IsPaperScenario)
+            // 第 57 轮：电气 / 茶水间也纳入同一套双路线判定。
+            if (paperRoute != null && paperRoute.IsRouteScenario)
             {
                 paperRoute.BeginRoutePhase(true);
                 onStageTwoBegin?.Invoke();
-                Debug.Log("[Stage2] 纸张档案：报警后直接撤离，进入双路线火情判定。");
+                Debug.Log("[Stage2] " + paperRoute.CurrentScenarioName + "：报警后直接撤离，进入双路线火情判定。");
                 return;
             }
 
@@ -255,16 +256,19 @@ namespace FireSafety
             // 第 25 轮：纸张 / 茶水间两套情景按「就近原则」跳过第 2 阶段——
             // 第一阶段的火一灭，直接把火升在安全出口门前，箭头改为直指出口门。
             // 第 55 轮：纸张档案改为“先判定双路线火情”，不再直接把火升在出口门前。
+            // 第 57 轮：电气 / 纸张 / 茶水间三情景统一走「双路线随机火情」，出口门火不再单独生成。
+            if (paperRoute != null && paperRoute.IsRouteScenario)
+            {
+                if (arrows != null) arrows.StopGuidance();
+                paperRoute.BeginRoutePhase(false);
+                onStageTwoBegin?.Invoke();
+                Debug.Log("[Stage2] " + paperRoute.CurrentScenarioName
+                          + "：进入双路线火情判定（初起可灭火 / 已蔓延改道）。");
+                return;
+            }
+
             if (skipEvacuation)
             {
-                if (paperRoute != null && paperRoute.IsPaperScenario)
-                {
-                    if (arrows != null) arrows.StopGuidance();
-                    paperRoute.BeginRoutePhase(false);
-                    onStageTwoBegin?.Invoke();
-                    Debug.Log("[Stage2] 纸张档案：进入双路线火情判定（初起可灭火 / 已蔓延改道）。");
-                    return;
-                }
 
                 if (arrows != null) arrows.BeginExitGuidance();
                 Hint(exitFirePresent
