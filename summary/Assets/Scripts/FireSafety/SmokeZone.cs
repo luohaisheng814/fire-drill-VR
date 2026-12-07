@@ -53,8 +53,50 @@ namespace FireSafety
         [Tooltip("参不参与生命值掉血判定：门外扩散烟雾不参与，避免刚出门通关就被判扣血")]
         public bool countsForDamage = true;
 
+        [Header("第 58 轮：烟层高度与姿态（韩国 국민재난안전포털「연기층 아래에는 맑은 공기층」）")]
+        [Tooltip("烟层底面高度（米）：呼吸带低于这个高度视为处在烟层下方的相对清洁空气里（低姿/爬行）")]
+        public float cleanAirHeight = 1.15f;
+
+        /// <summary>玩家相对烟层的暴露等级。None = 不在烟区；LowPosture = 在烟区但呼吸带已低于烟层；Standing = 呼吸带浸在烟层里。</summary>
+        public enum Exposure
+        {
+            None = 0,
+            LowPosture = 1,
+            Standing = 2
+        }
+
         public bool Active { get; private set; }
         public int EmitterCount => _systems != null ? _systems.Length : 0;
+
+        /// <summary>给定呼吸带高度时的暴露等级（纯函数，不依赖粒子是否在播放，便于自检）。</summary>
+        public Exposure ExposureLevelForHeight(float height)
+        {
+            if (height < 0.2f) return Exposure.None;            // 掉落 / 贴地：不算吸入
+            // 烟层底面就是 cleanAirHeight：不取发射点高度，否则低矮烟区（窗内导流、门外扩散层）
+            // 会把「低姿」误判成「浸在烟层里」（第 58 轮自检实测 start.y=0.60 时 1.05 m 判错）。
+            float layer = cleanAirHeight > 0.2f ? cleanAirHeight : 1.15f;
+            return height <= layer ? Exposure.LowPosture : Exposure.Standing;
+        }
+
+        /// <summary>该世界坐标的暴露等级：先判断是否在烟雾覆盖带内，再看呼吸带高度。</summary>
+        public Exposure ExposureAt(Vector3 worldPos)
+        {
+            if (!Active || !countsForDamage) return Exposure.None;
+            if (!InHorizontalBand(worldPos)) return Exposure.None;
+            return ExposureLevelForHeight(worldPos.y);
+        }
+
+        /// <summary>水平方向是否落在烟雾覆盖带内（宽度按发射箱 2.2 m 的一半再留余量）。</summary>
+        public bool InHorizontalBand(Vector3 worldPos)
+        {
+            Vector2 a = new Vector2(start.x, start.z);
+            Vector2 b = new Vector2(end.x, end.z);
+            Vector2 p = new Vector2(worldPos.x, worldPos.z);
+            Vector2 ab = b - a;
+            float t = ab.sqrMagnitude < 0.0001f ? 0f : Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            Vector2 nearest = a + ab * t;
+            return Vector2.Distance(p, nearest) <= 1.25f;
+        }
 
         /// <summary>
         /// 玩家是否处在烟雾覆盖带内（第 38 轮生命值判定用）。
@@ -64,15 +106,7 @@ namespace FireSafety
         public bool ContainsPlayer(Vector3 worldPos)
         {
             if (!Active || !countsForDamage) return false;
-
-            Vector2 a = new Vector2(start.x, start.z);
-            Vector2 b = new Vector2(end.x, end.z);
-            Vector2 p = new Vector2(worldPos.x, worldPos.z);
-            Vector2 ab = b - a;
-            float t = ab.sqrMagnitude < 0.0001f ? 0f : Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
-            Vector2 nearest = a + ab * t;
-            float horizontal = Vector2.Distance(p, nearest);
-            if (horizontal > 1.25f) return false;
+            if (!InHorizontalBand(worldPos)) return false;
 
             float layerY = Mathf.Max(start.y, end.y);
             return worldPos.y >= 0.2f && worldPos.y <= layerY + 1.15f;

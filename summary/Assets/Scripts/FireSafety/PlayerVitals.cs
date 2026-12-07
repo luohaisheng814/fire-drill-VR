@@ -23,8 +23,10 @@ namespace FireSafety
         public bool showFailureOnZero = true;
 
         [Header("烟雾伤害")]
-        [Tooltip("在烟雾中每多少秒扣 1 点")]
+        [Tooltip("在烟雾中每多少秒扣 1 点（站立，呼吸带浸在烟层里）")]
         public float smokeDamageInterval = 10f;
+        [Tooltip("第 58 轮：低姿撤离（呼吸带低于烟层底面）时的扣血间隔。韩国口径「연기층 아래에는 맑은 공기층」——低姿暴露仍有余量伤害，不是完全无伤")]
+        public float crouchSmokeInterval = 25f;
 
         [Header("火源烧伤")]
         [Tooltip("玩家水平位置进入该半径内即视为离火太近")]
@@ -42,6 +44,14 @@ namespace FireSafety
 
         /// <summary>当前是否在烟雾区。</summary>
         public bool InSmoke { get; private set; }
+        /// <summary>第 58 轮：呼吸带是否已经低于烟层底面（低姿 / 蹲下 / 爬行）。</summary>
+        public bool LowPosture { get; private set; }
+        /// <summary>第 58 轮：当前姿态下的烟雾扣血间隔（站立 10 s / 低姿 25 s）。</summary>
+        public float SmokeIntervalNow => IntervalForPosture(LowPosture);
+
+        /// <summary>第 58 轮：给定姿态的烟雾扣血间隔（自检直接调用，与实际扣血走同一条路径）。</summary>
+        public float IntervalForPosture(bool lowPosture)
+            => Mathf.Max(0.1f, lowPosture ? crouchSmokeInterval : smokeDamageInterval);
         /// <summary>当前是否在火源危险半径内。</summary>
         public bool NearFire { get; private set; }
         /// <summary>到最近一处正在燃烧火源的水平距离（没有火源时为 +∞）。</summary>
@@ -113,11 +123,12 @@ namespace FireSafety
             ResolveHead();
             if (_head == null) return;
 
-            EvaluateAt(_head.position, dt, out bool inSmoke, out bool nearFire, out float fireDist);
+            EvaluateAt(_head.position, dt, out bool inSmoke, out bool nearFire, out float fireDist, out bool lowPosture);
             InSmoke = inSmoke;
+            LowPosture = inSmoke && lowPosture;
             NearFire = nearFire;
             NearestFireDistance = fireDist;
-            ApplyTimers(dt, inSmoke, nearFire);
+            ApplyTimers(dt, inSmoke, nearFire, LowPosture);
             RefreshHud();
         }
 
@@ -125,33 +136,47 @@ namespace FireSafety
         public void EvaluateAtPosition(Vector3 playerPos, float dt)
         {
             if (IsDead) return;
-            EvaluateAt(playerPos, dt, out bool inSmoke, out bool nearFire, out float fireDist);
+            EvaluateAt(playerPos, dt, out bool inSmoke, out bool nearFire, out float fireDist, out bool lowPosture);
             InSmoke = inSmoke;
+            LowPosture = inSmoke && lowPosture;
             NearFire = nearFire;
             NearestFireDistance = fireDist;
-            ApplyTimers(dt, inSmoke, nearFire);
+            ApplyTimers(dt, inSmoke, nearFire, LowPosture);
             RefreshHud();
         }
 
-        /// <summary>逻辑自检：直接喂「是否在烟雾 / 是否靠火」信号，不依赖场景物理对象。</summary>
+        /// <summary>逻辑自检：直接喂「是否在烟雾 / 是否靠火」信号（默认按站立处理，等同真实最坏情况）。</summary>
         public void EvaluateSignalsForTest(float dt, bool inSmoke, bool nearFire)
+            => EvaluateSignalsForTest(dt, inSmoke, nearFire, false);
+
+        /// <summary>逻辑自检：可指定低姿（呼吸带低于烟层）与否。</summary>
+        public void EvaluateSignalsForTest(float dt, bool inSmoke, bool nearFire, bool lowPosture)
         {
             if (IsDead) return;
             InSmoke = inSmoke;
+            LowPosture = inSmoke && lowPosture;
             NearFire = nearFire;
-            ApplyTimers(dt, inSmoke, nearFire);
+            ApplyTimers(dt, inSmoke, nearFire, LowPosture);
             RefreshHud();
         }
 
-        void EvaluateAt(Vector3 pos, float dt, out bool inSmoke, out bool nearFire, out float fireDist)
+        void EvaluateAt(Vector3 pos, float dt, out bool inSmoke, out bool nearFire, out float fireDist, out bool lowPosture)
         {
             inSmoke = false;
+            lowPosture = false;
+
+            // 第 58 轮：区分「浸在烟层里」与「烟层下方的清洁空气」——取所有烟区里最高的暴露等级
             var zones = SmokeZone.All;
+            var worst = SmokeZone.Exposure.None;
             for (int i = 0; i < zones.Count; i++)
             {
                 var z = zones[i];
-                if (z != null && z.ContainsPlayer(pos)) { inSmoke = true; break; }
+                if (z == null) continue;
+                var e = z.ExposureAt(pos);
+                if (e > worst) worst = e;
             }
+            inSmoke = worst != SmokeZone.Exposure.None;
+            lowPosture = worst == SmokeZone.Exposure.LowPosture;
 
             fireDist = float.PositiveInfinity;
             var fires = FireSource.Active;
@@ -166,20 +191,22 @@ namespace FireSafety
             nearFire = fireDist <= Mathf.Max(0.1f, fireDangerRadius);
         }
 
-        void ApplyTimers(float dt, bool inSmoke, bool nearFire)
+        void ApplyTimers(float dt, bool inSmoke, bool nearFire, bool lowPosture)
         {
             if (dt <= 0f) return;
 
-            // 烟雾：进入后累计，满 10 秒扣 1；离开烟雾清零
+            // 烟雾：进入后累计，满一个间隔扣 1；离开烟雾清零。
+            // 第 58 轮：站立（呼吸带在烟层里）按 smokeDamageInterval 扣，低姿（烟层下方）按 crouchSmokeInterval 扣。
+            float interval = IntervalForPosture(lowPosture);
             if (inSmoke)
             {
                 if (!_wasInSmoke) _smokeTimer = 0f;
                 _smokeTimer += dt;
-                while (_smokeTimer >= Mathf.Max(0.1f, smokeDamageInterval))
+                while (_smokeTimer >= interval)
                 {
-                    _smokeTimer -= Mathf.Max(0.1f, smokeDamageInterval);
+                    _smokeTimer -= interval;
                     SmokeDamageCount++;
-                    Damage(1, "smoke");
+                    Damage(1, lowPosture ? "smoke-low" : "smoke");
                     if (IsDead) return;
                 }
             }
@@ -227,8 +254,13 @@ namespace FireSafety
 
             if (string.Equals(reason, "smoke", StringComparison.Ordinal))
             {
-                DrillToast.Show("烟雾吸入：生命值 -1（在烟雾中每 10 秒扣 1）",
-                    "Smoke exposure: -1 HP every 10 seconds", 3.4f);
+                DrillToast.Show("站立在烟层里：生命值 -1（站立每 " + smokeDamageInterval.ToString("0") + " 秒扣 1；按 C 蹲低）",
+                    "Standing in the smoke layer: -1 HP (every " + smokeDamageInterval.ToString("0") + " s). Crouch with C.", 3.4f);
+            }
+            else if (string.Equals(reason, "smoke-low", StringComparison.Ordinal))
+            {
+                DrillToast.Show("低姿沿烟层下方撤离，仍有残余烟气：生命值 -1（低姿每 " + crouchSmokeInterval.ToString("0") + " 秒扣 1）",
+                    "Crouched under the smoke layer: residual exposure, -1 HP (every " + crouchSmokeInterval.ToString("0") + " s)", 3.4f);
             }
             else if (string.Equals(reason, "fire-first", StringComparison.Ordinal))
             {
@@ -276,6 +308,7 @@ namespace FireSafety
             IsDead = false;
             currentHp = Mathf.Clamp(maxHp, 1, 999);
             _smokeTimer = 0f;
+            LowPosture = false;
             _fireTick = 0f;
             _wasNearFire = false;
             _wasInSmoke = false;
@@ -304,12 +337,9 @@ namespace FireSafety
                              + head.right * rightOffset + head.up * downOffset;
             float k = 1f - Mathf.Exp(-Mathf.Max(0.1f, followSpeed) * Time.deltaTime);
             _canvas.transform.position = Vector3.Lerp(_canvas.transform.position, target, k);
-            Vector3 look = _canvas.transform.position - head.position;
-            if (look.sqrMagnitude > 0.0001f)
-            {
-                Quaternion desired = Quaternion.LookRotation(look.normalized, Vector3.up);
-                _canvas.transform.rotation = Quaternion.Slerp(_canvas.transform.rotation, desired, k);
-            }
+            // 第 58 轮：原来用 LookRotation(面板位置-头) 让面板转向头部，面板在视野左下方、玩家又带俯仰时，
+            // 世界竖直对齐的面板在屏幕上会歪 4–6°；直接跟相机同姿态，屏幕上看永远是正的。
+            _canvas.transform.rotation = Quaternion.Slerp(_canvas.transform.rotation, head.rotation, k);
         }
 
         void RefreshHud()
@@ -328,11 +358,14 @@ namespace FireSafety
             {
                 if (IsDead) _statusText.text = "生命值耗尽 · 演练失败";
                 else if (NearFire) _statusText.text = "火源过近 · 持续烧伤（" + FireRepeatLeft.ToString("0.0") + " 秒后 -1）";
-                else if (InSmoke) _statusText.text = "烟雾中 · " + (smokeDamageInterval - _smokeTimer).ToString("0.0") + " 秒后 -1";
+                else if (InSmoke && LowPosture)
+                    _statusText.text = "烟层下方 · 低姿（" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + " 秒后 -1）";
+                else if (InSmoke) _statusText.text = "烟层中 · 站立（" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + " 秒后 -1）";
                 else _statusText.text = "状态正常 · 远离烟雾与火源";
                 _statusText.color = IsDead || NearFire
                     ? new Color(1f, 0.42f, 0.32f)
-                    : (InSmoke ? new Color(1f, 0.78f, 0.34f) : new Color(0.68f, 0.82f, 0.92f));
+                    : (InSmoke ? (LowPosture ? new Color(0.55f, 0.86f, 1f) : new Color(1f, 0.78f, 0.34f))
+                               : new Color(0.68f, 0.82f, 0.92f));
             }
         }
 

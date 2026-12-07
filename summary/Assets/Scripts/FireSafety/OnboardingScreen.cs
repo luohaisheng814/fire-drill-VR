@@ -234,6 +234,7 @@ namespace FireSafety
             if (_hudHidden) return;
             _hudHidden = true;
             foreach (var v in FindObjectsByType<PlayerVitals>(FindObjectsSortMode.None)) v.SetHudVisible(false);
+            foreach (var c in FindObjectsByType<ExtinguisherCompliance>(FindObjectsSortMode.None)) c.SetHudVisible(false);
             foreach (var f in FindObjectsByType<FireHealthBar>(FindObjectsSortMode.None)) f.SetHudVisible(false);
             foreach (var d in FindObjectsByType<DrillCountdown>(FindObjectsSortMode.None)) d.SetHudVisible(false);
             foreach (var h in FindObjectsByType<VRDrillHud>(FindObjectsSortMode.None)) h.SetVisible(false);
@@ -244,6 +245,7 @@ namespace FireSafety
             if (!_hudHidden) return;
             _hudHidden = false;
             foreach (var v in FindObjectsByType<PlayerVitals>(FindObjectsSortMode.None)) v.SetHudVisible(true);
+            foreach (var c in FindObjectsByType<ExtinguisherCompliance>(FindObjectsSortMode.None)) c.SetHudVisible(true);
             foreach (var f in FindObjectsByType<FireHealthBar>(FindObjectsSortMode.None)) f.SetHudVisible(true);
             foreach (var d in FindObjectsByType<DrillCountdown>(FindObjectsSortMode.None)) d.SetHudVisible(true);
         }

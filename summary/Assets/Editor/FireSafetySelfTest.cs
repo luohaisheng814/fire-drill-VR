@@ -85,6 +85,8 @@ namespace FireSafety.EditorTools
             TestRound56Changes();
             Debug.Log("[TEST] >> 第57轮 电气/茶水间双路线随机火情 / 六条路线装配 / 韩国口径知识牌");
             TestRound57Changes();
+            Debug.Log("[TEST] >> 第58轮 저자세 대피（연기층 아래）/ 소화기 배치 적합성（NFTC 101 20 m）");
+            TestRound58Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -3030,6 +3032,88 @@ namespace FireSafety.EditorTools
             }
             Check("第57轮：三个情景都能在路线表里解析到自己的配置", resolved >= 3,
                 "resolved=" + resolved + " / scenarios=" + (drill != null && drill.scenarios != null ? drill.scenarios.Length : 0));
+        }
+
+        static void TestRound58Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 烟层高度：呼吸带低于 1.15 m 视为烟层下方的清洁空气
+            var zone = UnityEngine.Object.FindFirstObjectByType<SmokeZone>(FindObjectsInactive.Include);
+            Check("第58轮：场景存在烟雾区", zone != null);
+            if (zone != null)
+            {
+                Check("第58轮：烟层底面设为 1.15 m", Mathf.Abs(zone.cleanAirHeight - 1.15f) < 0.001f,
+                    "cleanAirHeight=" + zone.cleanAirHeight.ToString("0.00"));
+                Check("第58轮：站立眼高 1.62 m 判为「浸在烟层里」",
+                    zone.ExposureLevelForHeight(1.62f) == SmokeZone.Exposure.Standing);
+                Check("第58轮：低姿 1.05 m 判为「烟层下方」",
+                    zone.ExposureLevelForHeight(1.05f) == SmokeZone.Exposure.LowPosture);
+                Check("第58轮：贴地 0.10 m 不计烟雾暴露",
+                    zone.ExposureLevelForHeight(0.10f) == SmokeZone.Exposure.None);
+            }
+
+            // ② 生命值：站立 10 s / 低姿 25 s，且与流程的蹲下阈值一致
+            var vitals = UnityEngine.Object.FindFirstObjectByType<PlayerVitals>(FindObjectsInactive.Include);
+            Check("第58轮：生命值组件存在并带低姿参数",
+                vitals != null
+                && Mathf.Abs(vitals.smokeDamageInterval - 10f) < 0.01f
+                && Mathf.Abs(vitals.crouchSmokeInterval - 25f) < 0.01f,
+                vitals == null ? "null" : vitals.smokeDamageInterval + "/" + vitals.crouchSmokeInterval);
+            if (vitals != null)
+            {
+                Check("第58轮：站立间隔 10 s", Mathf.Abs(vitals.IntervalForPosture(false) - 10f) < 0.01f,
+                    vitals.IntervalForPosture(false).ToString("0.0"));
+                Check("第58轮：低姿间隔 25 s", Mathf.Abs(vitals.IntervalForPosture(true) - 25f) < 0.01f,
+                    vitals.IntervalForPosture(true).ToString("0.0"));
+                Check("第58轮：低姿伤害仍存在但显著放缓（不是零伤害）",
+                    vitals.IntervalForPosture(true) > vitals.IntervalForPosture(false)
+                    && vitals.IntervalForPosture(true) < float.MaxValue);
+            }
+
+            var flow = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>(FindObjectsInactive.Include);
+            Check("第58轮：蹲下判定高度与烟层底面一致（1.15 m）",
+                flow != null && zone != null
+                && Mathf.Abs(flow.crouchHeight - 1.15f) < 0.001f
+                && Mathf.Abs(flow.crouchHeight - zone.cleanAirHeight) < 0.001f,
+                flow == null ? "no flow" : flow.crouchHeight.ToString("0.00"));
+
+            // ③ 소화기 배치 적합성（NFTC 101）：4 台在册、取用高度、20 m 步行距离
+            var comp = UnityEngine.Object.FindFirstObjectByType<ExtinguisherCompliance>(FindObjectsInactive.Include);
+            Check("第58轮：소화기 적합성 HUD 已装配到玩家身上", comp != null && comp.head != null);
+            if (comp != null)
+            {
+                var all = comp.RefreshRegistry();
+                Check("第58轮：场景内 4 台灭火器全部登记", all != null && all.Length == 4,
+                    "count=" + (all == null ? -1 : all.Length));
+                Check("第58轮：取用高度 ≤ 1.5 m（NFTC 101 2.1.1.6）",
+                    comp.MaxMountHeight > 0f && comp.MaxMountHeight <= 1.5f + 0.001f,
+                    "max=" + comp.MaxMountHeight.ToString("0.00") + " m");
+                Check("第58轮：步行距离按 1.25 折线系数换算（8 m 直线 → 10 m）",
+                    Mathf.Abs(ExtinguisherCompliance.WalkDistance(Vector3.zero, new Vector3(0f, 0f, 8f), 1.25f) - 10f) < 0.01f);
+
+                var pts = new[]
+                {
+                    new Vector3(5.25f, 0.02f, 1.02f),   // 安全出口
+                    new Vector3(9.20f, 0f, 0f),        // 集合点
+                    new Vector3(1.60f, 0.04f, 2.30f),  // 电气 A（电缆盘）
+                    new Vector3(1.60f, 0.04f, 1.15f),  // 电气 B（插排纸箱）
+                    new Vector3(2.15f, 0.04f, -0.55f), // 纸张 经门
+                    new Vector3(-2.35f, 0.04f, -0.45f),// 纸张 绕行
+                    new Vector3(2.20f, 0.04f, -0.45f), // 茶水间 经门
+                    new Vector3(-2.40f, 0.04f, 0.30f)  // 茶水间 西侧
+                };
+                bool ok = comp.Audit(pts, out float worst, out string detail);
+                Check("第58轮：出口 / 集合点 / 六处起火点到最近灭火器都 ≤ 20 m",
+                    ok && worst < 20f, "worst=" + worst.ToString("0.0") + " m");
+                Check("第58轮：装配核对明细可追溯", !string.IsNullOrEmpty(detail), detail);
+
+                bool farOk = comp.Audit(new[] { new Vector3(40f, 0f, 40f) }, out float farWorst, out string _);
+                Check("第58轮：超出 20 m 的点会被判为不合格（负向用例）",
+                    !farOk && farWorst > 20f, "worst=" + farWorst.ToString("0.0") + " m");
+            }
         }
 
         static void TestRound56Changes()

@@ -146,6 +146,9 @@ namespace FireSafety.EditorTools
             // 11.6 第 56 轮：请求支援呼叫点 / 分级危险反馈 / 集合点引导锚点
             SetupRound56();
 
+            // 11.7 第 58 轮：저자세 대피（연기층 아래 맑은 공기）+ 소화기 배치 적합성（NFTC 101 20 m）
+            SetupRound58();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -3734,6 +3737,7 @@ namespace FireSafety.EditorTools
             vitals.maxHp = 20;
             vitals.currentHp = 20;
             vitals.smokeDamageInterval = 10f;
+            vitals.crouchSmokeInterval = 25f;   // 第 58 轮：低姿（烟层下方）伤害减半以上，但仍非无伤
             vitals.fireDangerRadius = 1.55f;
             vitals.fireRepeatInterval = 2f;
             vitals.distance = 0.78f;
@@ -3741,6 +3745,22 @@ namespace FireSafety.EditorTools
             vitals.downOffset = -0.30f;
             vitals.canvasScale = 0.00052f;
             vitalsGo.SetActive(true);
+
+            // ---- 第 58 轮：소화기 배치 적합성 HUD（NFTC 101：보행거리 20 m / 거치 1.5 m 이하）----
+            var compGo = GameObject.Find("ExtinguisherComplianceHud");
+            if (compGo == null) compGo = new GameObject("ExtinguisherComplianceHud");
+            compGo.transform.SetParent(host.transform, false);
+            var comp = compGo.GetComponent<ExtinguisherCompliance>();
+            if (comp == null) comp = compGo.AddComponent<ExtinguisherCompliance>();
+            comp.head = cam;
+            comp.standardWalkDistance = 20f;
+            comp.mountHeightLimit = 1.5f;
+            comp.detourFactor = 1.25f;
+            comp.distance = 0.78f;
+            comp.rightOffset = -0.40f;  // 第 58 轮实测：-0.30 时右侧会被中下方的系统判定浮层压住，往左再让开
+            comp.downOffset = -0.18f;   // 第 58 轮实测：-0.46 落到视野下沿之外，玩家看不见这块 HUD；提到生命值条上方
+            comp.canvasScale = 0.00052f;
+            compGo.SetActive(true);
 
             // ---- 第 30 轮：操作帮助 / 输入诊断面板（Y 或 F5 开关） ----
             var helpGo = GameObject.Find("VRHelpPanel");
@@ -4354,6 +4374,68 @@ namespace FireSafety.EditorTools
             Debug.Log("[Setup] ✔ 第 56 轮：请求支援牌=" + signPos.ToString("F2")
                       + "，分级危险反馈已挂到流程对象，集合点引导锚点已就位（圆盘中心 9.20/0.00），"
                       + "出口接驳地面已补，情景展板后退到 x 12.30");
+        }
+
+        /// <summary>
+        /// 第 58 轮：把两条韩国官方口径写成「可判定的规则」，不只是墙上文字。
+        ///   ① 국민재난안전포털「화재 대처」：연기층 아래에는 맑은 공기층 → 呼吸带低于烟层底面（1.15 m）时
+        ///      烟雾扣血间隔由 10 s 放宽到 25 s；站着把脸埋在烟层里仍按 10 s 扣。
+        ///   ② NFTC 101 2.1.1.4.2 / 2.1.1.6：소형소화기 보행거리 20 m 以内、거치 높이 1.5 m 以下 →
+        ///      跟随头部的实时读数（ExtinguisherCompliance），超限立刻红字提醒「不要折返取灭火器」。
+        /// </summary>
+        static void SetupRound58()
+        {
+            int zones = 0;
+            foreach (var z in UnityEngine.Object.FindObjectsByType<SmokeZone>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (z == null) continue;
+                z.cleanAirHeight = 1.15f;
+                EditorUtility.SetDirty(z);
+                zones++;
+            }
+
+            var vitals = UnityEngine.Object.FindFirstObjectByType<PlayerVitals>(FindObjectsInactive.Include);
+            if (vitals != null)
+            {
+                vitals.smokeDamageInterval = 10f;
+                vitals.crouchSmokeInterval = 25f;
+                EditorUtility.SetDirty(vitals);
+            }
+
+            var comp = UnityEngine.Object.FindFirstObjectByType<ExtinguisherCompliance>(FindObjectsInactive.Include);
+            if (comp == null && vitals != null)
+            {
+                var go = new GameObject("ExtinguisherComplianceHud");
+                go.transform.SetParent(vitals.transform.parent, false);
+                comp = go.AddComponent<ExtinguisherCompliance>();
+            }
+            if (comp != null)
+            {
+                comp.standardWalkDistance = ExtinguisherCompliance.StandardWalkDistance;
+                comp.mountHeightLimit = ExtinguisherCompliance.MountHeightLimit;
+                comp.detourFactor = 1.25f;
+                if (comp.head == null && Camera.main != null) comp.head = Camera.main.transform;
+                EditorUtility.SetDirty(comp);
+            }
+
+            // 关键点核对（装配时就算一遍，日志里留数）：出口 / 集合点 / 六个起火点
+            if (comp != null)
+            {
+                var pts = new[]
+                {
+                    new Vector3(5.25f, 0.02f, 1.02f), new Vector3(9.20f, 0f, 0f),
+                    new Vector3(1.60f, 0.04f, 2.30f), new Vector3(1.60f, 0.04f, 1.15f),
+                    new Vector3(2.15f, 0.04f, -0.55f), new Vector3(-2.35f, 0.04f, -0.45f),
+                    new Vector3(2.20f, 0.04f, -0.45f), new Vector3(-2.40f, 0.04f, 0.30f)
+                };
+                comp.RefreshRegistry();
+                bool ok = comp.Audit(pts, out float worst, out string detail);
+                Debug.Log("[Setup] 第 58 轮 소화기 배치核对：满足 20 m = " + ok
+                          + "，最差步行距离 " + worst.ToString("0.0") + " m；明细 " + detail);
+            }
+
+            Debug.Log("[Setup] ✔ 第 58 轮：烟层底面 1.15 m（" + zones + " 个烟区），低姿烟雾伤害 10 s→25 s，"
+                      + "소화기 적합성 HUD=" + (comp != null ? comp.name : "missing"));
         }
 
         static Transform EnsurePaperRouteAnchor(Transform parent, string name, Vector3 pos)
