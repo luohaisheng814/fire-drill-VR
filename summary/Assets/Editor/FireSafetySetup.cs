@@ -117,6 +117,9 @@ namespace FireSafety.EditorTools
             // 5.8b 第 64 轮：向北扩区（过道 → 办公工位 → 新茶水间），含新区墙体/地面/隔断与家具
             SetupRound64Wing();
 
+            // 5.8c 第 66 轮：清除挡道的访客椅 / 新区遗留椅，保证两条逃生路线净空
+            ClearR66VisitorChairs();
+
             // 5.9 门外开阔场地：安全出口门背后不再是一条封死的窄走廊
             SetupOutdoorPlaza();
 
@@ -4854,6 +4857,28 @@ namespace FireSafety.EditorTools
                 new Vector3(0.40f, 0.60f, 0.40f), seatMat, true);
 
             Debug.Log("[Setup] ✔ 第 64 轮：北侧新区装配完成（过道 / 三工位 / 新茶水间 / 北墙门洞）。");
+        }
+
+        // 5.8c 第 66 轮：按韩国消防「대피로 확보 / 通行로 적치물 금지」清理挡道座椅。
+        // 保留工位配套滚轮办公椅（office_chair / simple_office_chair_variant / standard_office_chair_1 / stool_2）；
+        // 清除散落在走道与大厅的访客椅（modern_chair / simple_chair_1）以及新区遗留的 WingNChair_1/2/3。
+        static void ClearR66VisitorChairs()
+        {
+            int removed = 0;
+            var all = UnityEngine.Object.FindObjectsOfType<Transform>(true);
+            foreach (var t in all)
+            {
+                if (t == null) continue;
+                string n = t.name;
+                bool legacy = n == "WingNChair_1" || n == "WingNChair_2" || n == "WingNChair_3";
+                bool visitor = n.StartsWith("modern_chair") || n.StartsWith("simple_chair_1");
+                if (!legacy && !visitor) continue;
+                var p = t.position;
+                Debug.Log($"[Setup] R66 清除座椅 {n} @({p.x:0.00},{p.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(t.gameObject, true);
+                removed++;
+            }
+            Debug.Log($"[Setup] ✔ 第 66 轮：清理走道 / 大厅访客椅 {removed} 把，保障대피로净空。");
         }
 
         static Transform[] MakeAnchors(Transform parent, string prefix, Vector3[] pts)
