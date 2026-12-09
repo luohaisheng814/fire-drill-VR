@@ -178,6 +178,9 @@ namespace FireSafety.EditorTools
             // 5.8g 第 69 轮：拆除北门正前遮挡台面 / 茶几 / 凳，清理残留木板杂物，门洞上方封楣，地面字翻正。
             SetupRound69Wing();
 
+            // 5.8h 第 70 轮：封北门门扇与东墙缝隙；电气 / 纸张 / 茶水间路线 2 重指北侧备用出口并补全锚点链。
+            SetupRound70();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -5232,6 +5235,91 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log($"[Setup] ✔ 第 69 轮：北门遮挡拆除、残留杂物 {debris} 件、门洞封楣完成。");
+        }
+
+        /// <summary>
+        /// 第 70 轮：① 封北门（出口②）门扇与东侧墙体之间的透光缝隙；
+        /// ② 电气 / 纸张路线 2 重指北侧备用出口并补全锚点链（穿分隔门洞进入新区折向北门）；
+        /// ③ 茶水间路线 2 保持直出北侧备用出口，路线 1 保留原东侧通道。
+        /// 韩国 NFTC 101 / NFPC 101 口径：疏散通道净宽保持、出口前不得堆物、两条独立疏散路线分别通向不同安全出口。
+        /// </summary>
+        static void SetupRound70()
+        {
+            // ① 北门门洞 x 2.85~4.35，门扇覆盖 2.85~3.82；右侧 3.82~4.35（0.53 m）用与北墙同色的
+            //    固定侧封板补到门楣底（y 0~2.10），带实体碰撞体，杜绝透光 / 侧隙穿行。
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+            if (root.transform.Find("WingNNorthJambRight") == null)
+            {
+                Boxing(root.transform, "WingNNorthJambRight",
+                    new Vector3(4.085f, 1.05f, 9.60f),
+                    new Vector3(0.53f, 2.10f, 0.20f), wallMat, true);
+            }
+
+            var route = GameObject.Find("PaperRouteScenario")?.GetComponent<PaperRouteScenario>();
+            if (route == null || route.routeSets == null)
+            {
+                Debug.LogWarning("[Setup] R70：缺少 PaperRouteScenario，跳过路线重配");
+                return;
+            }
+            var anchors = GameObject.Find("RouteAnchors57");
+            if (anchors == null) anchors = new GameObject("RouteAnchors57");
+            Vector3 doorB = new Vector3(3.60f, 0.02f, 9.60f);
+
+            foreach (var s in route.routeSets)
+            {
+                if (s == null || string.IsNullOrEmpty(s.scenarioKey)) continue;
+
+                if (s.scenarioKey.Contains("电气"))
+                {
+                    // 路线 2：西侧过道北上 → 穿分隔门洞（x -1.00~1.00）→ 新区 → 北门。
+                    s.exitIndexB = 1;
+                    var b = MakeAnchors(anchors.transform, "Route70Electrical_B", new[]
+                    {
+                        new Vector3(-1.60f, 0.02f, 1.20f), new Vector3(-1.40f, 0.02f, 3.00f),
+                        new Vector3(-0.50f, 0.02f, 4.30f), new Vector3(-1.20f, 0.02f, 6.20f),
+                        new Vector3(1.60f, 0.02f, 8.40f), new Vector3(3.00f, 0.02f, 9.10f)
+                    });
+                    s.routeBAnchors = b;
+                    BuildPaperRouteDashes("Route57Line_Electrical_B",
+                        DashLine(new Vector3(-2.40f, 0.02f, 2.05f), b, doorB),
+                        new Color(0.10f, 0.82f, 0.96f), "Route70ElectricalLineB");
+                }
+                else if (s.scenarioKey.Contains("纸张"))
+                {
+                    // 路线 2：西侧通道北上 → 穿分隔门洞 → 新区 → 北门（与电气同走北侧备用出口）。
+                    s.exitIndexB = 1;
+                    var b = MakeAnchors(anchors.transform, "Route70Paper_B", new[]
+                    {
+                        new Vector3(-2.35f, 0.02f, -0.55f), new Vector3(-2.35f, 0.02f, 0.60f),
+                        new Vector3(-1.20f, 0.02f, 2.60f), new Vector3(-0.50f, 0.02f, 4.30f),
+                        new Vector3(-0.80f, 0.02f, 6.20f), new Vector3(1.60f, 0.02f, 8.00f),
+                        new Vector3(3.00f, 0.02f, 9.10f)
+                    });
+                    s.routeBAnchors = b;
+                    BuildPaperRouteDashes("PaperRouteLine_Bypass",
+                        DashLine(new Vector3(-2.40f, 0.02f, -2.55f), b, doorB),
+                        new Color(0.10f, 0.82f, 0.96f), "Route70PaperLineB");
+                }
+                else if (s.scenarioKey.Contains("茶水间"))
+                {
+                    // 路线 2：新茶水间直出北侧备用出口（末段贴近门扇）；路线 1 保留原东侧通道。
+                    s.exitIndexB = 1;
+                    var b = MakeAnchors(anchors.transform, "Route70Pantry_B", new[]
+                    {
+                        new Vector3(1.60f, 0.02f, 7.00f), new Vector3(1.20f, 0.02f, 6.00f),
+                        new Vector3(1.00f, 0.02f, 5.60f), new Vector3(2.40f, 0.02f, 9.20f),
+                        new Vector3(3.00f, 0.02f, 9.10f)
+                    });
+                    s.routeBAnchors = b;
+                    BuildPaperRouteDashes("Route57Line_Pantry_B",
+                        DashLine(new Vector3(3.60f, 0.02f, 8.20f), b, doorB),
+                        new Color(0.10f, 0.82f, 0.96f), "Route70PantryLineB");
+                }
+            }
+
+            Debug.Log("[Setup] ✔ 第 70 轮：北门右侧缝隙封板完成；电气 / 纸张 / 茶水间北侧出口路线锚点与虚线重配。");
         }
 
         static Transform FindTransformExact(string exact)
