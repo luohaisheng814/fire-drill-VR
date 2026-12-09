@@ -916,8 +916,8 @@ namespace FireSafety.EditorTools
                     foreach (var s in sc.spawnPoints)
                     {
                         if (s == null) { spawnsInRoom = false; continue; }
-                        if (s.position.x < -6.5f || s.position.x > 6.0f ||
-                            s.position.z < -7.8f || s.position.z > 3.8f) spawnsInRoom = false;
+                        if (s.position.x < -6.5f || s.position.x > 7.0f ||
+                            s.position.z < -7.8f || s.position.z > 9.8f) spawnsInRoom = false;
                     }
                 }
                 Check("出生点：全部落在房间地板内", spawnsInRoom);
@@ -2968,12 +2968,12 @@ namespace FireSafety.EditorTools
                 && Vector3.Distance(el.fires[1].transform.position, new Vector3(1.60f, 0.04f, 1.15f)) < 0.05f);
             Check("第57轮：电气分叉在配电柜正前方（-2.40, 2.05）",
                 el != null && Vector3.Distance(el.splitPoint.position, new Vector3(-2.40f, 0.02f, 2.05f)) < 0.05f);
-            Check("第57轮：茶水间路线火分别封住 door_b 门洞与西侧开口",
+            Check("第57轮：茶水间路线火分别封住东门走廊与北侧备用门走廊",
                 pan != null
-                && Vector3.Distance(pan.fires[0].transform.position, new Vector3(2.20f, 0.04f, -0.45f)) < 0.05f
-                && Vector3.Distance(pan.fires[1].transform.position, new Vector3(-2.40f, 0.04f, 0.30f)) < 0.05f);
-            Check("第57轮：茶水间分叉在南侧通道（3.30, -1.30）",
-                pan != null && Vector3.Distance(pan.splitPoint.position, new Vector3(3.30f, 0.02f, -1.30f)) < 0.05f);
+                && Vector3.Distance(pan.fires[0].transform.position, new Vector3(1.20f, 0.04f, 6.40f)) < 0.05f
+                && Vector3.Distance(pan.fires[1].transform.position, new Vector3(1.00f, 0.04f, 5.60f)) < 0.05f);
+            Check("第57轮：茶水间分叉在新茶水间（3.60, 8.20）",
+                pan != null && Vector3.Distance(pan.splitPoint.position, new Vector3(3.60f, 0.02f, 8.20f)) < 0.05f);
             Check("第57轮：电气路线灭火剂为 CO₂（E 类不导电）",
                 el != null && el.extinguisherKind == ExtinguisherKind.CO2
                 && el.extinguisher != null && el.extinguisher.name == "Extinguisher01");
@@ -2991,7 +2991,7 @@ namespace FireSafety.EditorTools
                 el != null
                 && (el.blockers[0] as BoxCollider) != null && (el.blockers[0] as BoxCollider).size.z >= 0.8f
                 && (el.blockers[1] as BoxCollider) != null && (el.blockers[1] as BoxCollider).size.z >= 0.8f);
-            Check("第57轮：茶水间西侧阻挡封住开口（宽度 ≥ 2.4 m）",
+            Check("第57轮：茶水间北侧阻挡封住开口（宽度 ≥ 2.4 m）",
                 pan != null && (pan.blockers[1] as BoxCollider) != null
                 && (pan.blockers[1] as BoxCollider).size.x >= 2.4f);
 
@@ -3111,8 +3111,8 @@ namespace FireSafety.EditorTools
                     new Vector3(1.60f, 0.04f, 1.15f),  // 电气 B（插排纸箱）
                     new Vector3(2.15f, 0.04f, -0.55f), // 纸张 经门
                     new Vector3(-2.35f, 0.04f, -0.45f),// 纸张 绕行
-                    new Vector3(2.20f, 0.04f, -0.45f), // 茶水间 经门
-                    new Vector3(-2.40f, 0.04f, 0.30f)  // 茶水间 西侧
+                    new Vector3(1.20f, 0.04f, 6.40f),  // 茶水间 东门走廊
+                    new Vector3(1.00f, 0.04f, 5.60f)   // 茶水间 北侧走廊
                 };
                 bool ok = comp.Audit(pts, out float worst, out string detail);
                 Check("第58轮：出口 / 集合点 / 六处起火点到最近灭火器都 ≤ 20 m",
@@ -3352,14 +3352,14 @@ namespace FireSafety.EditorTools
                 {
                     if (sc == null || sc.fire == null) continue;
                     Vector3 f = sc.fire.transform.position;
-                    bool inBounds = f.x > -6.9f && f.x < 7.4f && f.z > -8.2f && f.z < 4.2f;
+                    bool inBounds = f.x > -6.9f && f.x < 7.4f && f.z > -8.2f && f.z < 9.8f;
                     Check("第61轮：" + sc.shortName + " 起火点在房间边界内", inBounds, f.ToString("F2"));
                     if (sc.spawnPoints != null)
                         foreach (var p in sc.spawnPoints)
                         {
                             if (p == null) continue;
                             bool inside = p.position.x > -6.9f && p.position.x < 7.4f
-                                && p.position.z > -8.2f && p.position.z < 4.2f;
+                                && p.position.z > -8.2f && p.position.z < 9.8f;
                             float d = Vector3.Distance(
                                 new Vector3(p.position.x, 0f, p.position.z),
                                 new Vector3(f.x, 0f, f.z));

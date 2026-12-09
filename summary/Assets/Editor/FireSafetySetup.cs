@@ -1421,11 +1421,14 @@ namespace FireSafety.EditorTools
             t.localPosition = pos;
             t.localRotation = Quaternion.identity;
             t.localScale = size;
+            t.gameObject.SetActive(true);
 
             var mr = t.GetComponent<MeshRenderer>();
             if (mr != null)
             {
-                mr.sharedMaterial = mat;
+                // 第 65 轮：显式保证编辑模式下可见——激活、渲染器开启、材质非空（避免历史会话残留的关闭/丢材质）。
+                mr.enabled = true;
+                mr.sharedMaterial = mat != null ? mat : EnsureSetupMaterial("Assets/Materials/PlazaGroundMat.mat", new Color(0.46f, 0.47f, 0.45f), 0.06f);
                 mr.shadowCastingMode = ShadowCastingMode.On;
                 mr.receiveShadows = true;
             }
@@ -1492,7 +1495,7 @@ namespace FireSafety.EditorTools
             // 第 53 轮：大厅情景 1 独立火情再加 1 台 04 号专用瓶，位于北墙中段、废纸桶火源北侧 3.4 m。
             Vector3 ext01Pos = new Vector3(-4.85f, 0.75f, 3.42f);    // 电气：北墙西段（顶沿≤1.5 m）
             Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -1.55f);   // 纸张：西墙柜旁净空（火西移后距火源约 3.17 米）
-            Vector3 ext03Pos = new Vector3(6.75f, 0.75f, -3.87f);    // 茶水间：东墙南端（桌凳与南墙之间的净空）
+            Vector3 ext03Pos = new Vector3(1.80f, 0.75f, 8.70f);    // 第65轮：新区茶水间隔断旁（K급 湿化学瓶）
             Vector3 ext04Pos = new Vector3(-1.62f, 0.75f, 3.42f);    // 情景 1：大厅北墙中段，独立于 01/02/03
 
             // ---------------- 出生点：每套情景 3 个候选（随机取一个，尽量避开上一次） ----------------
@@ -1516,11 +1519,11 @@ namespace FireSafety.EditorTools
             var spawnP0 = EnsureSpawn(g2, "Spawn01", new Vector3(-5.10f, 0f, -1.80f), paperLook);
             var spawnP1 = EnsureSpawn(g2, "Spawn02", new Vector3(-3.10f, 0f, -5.10f), paperLook);
 
-            // 情景三（茶水间）：第 60 轮两个出生点，分别对应东侧 / 南侧两条撤离路线
-            var pantryFirePos = new Vector3(6.30f, 1.06f, -0.74f);
+            // 情景三（茶水间）：第 65 轮把活动情景迁到北侧新区茶水间（台面 WingNCounter 上方）。
+            var pantryFirePos = new Vector3(4.20f, 1.06f, 9.02f);
             var pantryLook = new Vector3(pantryFirePos.x, 1.0f, pantryFirePos.z);
-            var spawnK0 = EnsureSpawn(g3, "Spawn01", new Vector3(5.00f, 0f, -2.60f), pantryLook);
-            var spawnK1 = EnsureSpawn(g3, "Spawn02", new Vector3(2.60f, 0f, -3.20f), pantryLook);
+            var spawnK0 = EnsureSpawn(g3, "Spawn01", new Vector3(0.80f, 0f, 5.40f), pantryLook);
+            var spawnK1 = EnsureSpawn(g3, "Spawn02", new Vector3(-1.00f, 0f, 5.60f), pantryLook);
             var spawnK2 = spawnK1;
 
             // ---------------- 起火的电气设备（配电柜） ----------------
@@ -1701,13 +1704,13 @@ namespace FireSafety.EditorTools
             var pantrySmoke = EnsureScenarioSmoke("PantrySmoke",
                 new Vector3(pantryFirePos.x, 1.50f, pantryFirePos.z), new Color(0.34f, 0.33f, 0.31f, 0.55f), 18f);
             var pantryZone = EnsureRoomSmoke("Stage1Smoke_Pantry",
-                new Vector3(5.20f, 1.55f, 0.60f), new Vector3(6.50f, 1.55f, -2.10f), 9, 20f);
+                new Vector3(2.20f, 1.55f, 8.00f), new Vector3(6.20f, 1.55f, 9.40f), 9, 20f);
             pantryZone.particleSize = 1.30f;
             pantryZone.emitterShape = new Vector3(2.4f, 0.45f, 0.9f);
             pantryZone.alphaScale = 1.05f;
             pantryZone.particleCap = 340;
             pantryZone.sizeGrowth = 1.60f;
-            pantryZone.driftPerSecond = new Vector3(0.34f, 0.04f, 0f);        // 向东窗方向
+            pantryZone.driftPerSecond = new Vector3(0.34f, 0.04f, 0f);        // 朝新区北侧墙方向
             pantryZone.autoFollow = true;
             pantryZone.followFires = new[] { pantryFire };
 
@@ -4088,47 +4091,44 @@ namespace FireSafety.EditorTools
             var elBlockB = EnsurePaperRouteBlocker("Route57ElectricalBlocker_B",
                 new Vector3(1.60f, 1.10f, 1.15f), new Vector3(1.50f, 2.20f, 0.85f));
 
-            // ---------- 茶水间：分叉在南侧通道，两条路线分别穿 door_b / 走西侧开口 ----------
-            var panSplit = EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_Split", new Vector3(3.30f, 0.02f, -1.30f));
+            // ---------- 茶水间（第65轮迁到北侧新区）：分叉在新茶水间，两条路线分别穿东门 / 走北侧备用门 ----------
+            var panSplit = EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_Split", new Vector3(3.60f, 0.02f, 8.20f));
             var panA = new[]
             {
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A1", new Vector3(2.35f, 0.02f, -1.25f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A2", new Vector3(2.20f, 0.02f, -0.45f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A3", new Vector3(2.20f, 0.02f, 0.80f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A4", new Vector3(4.40f, 0.02f, 1.05f))
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A1", new Vector3(2.60f, 0.02f, 8.00f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A2", new Vector3(1.20f, 0.02f, 6.40f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A3", new Vector3(0.60f, 0.02f, 4.20f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_A4", new Vector3(2.40f, 0.02f, 1.20f))
             };
             var panB = new[]
             {
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B1", new Vector3(2.35f, 0.02f, -1.28f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B2", new Vector3(0.20f, 0.02f, -1.40f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B3", new Vector3(-2.40f, 0.02f, -1.30f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B4", new Vector3(-2.40f, 0.02f, 0.35f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B5", new Vector3(0.60f, 0.02f, 1.30f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B6", new Vector3(3.60f, 0.02f, 1.28f)),
-                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B7", new Vector3(4.45f, 0.02f, 1.05f))
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B1", new Vector3(3.00f, 0.02f, 8.20f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B2", new Vector3(2.00f, 0.02f, 7.00f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B3", new Vector3(1.00f, 0.02f, 5.60f)),
+                EnsurePaperRouteAnchor(anchors.transform, "Route57Pantry_B4", new Vector3(2.40f, 0.02f, 9.20f))
             };
 
-            var panFireA = EnsureScenarioFire("Route57PantryFire_A", new Vector3(2.20f, 0.04f, -0.45f), template, 0.28f,
+            var panFireA = EnsureScenarioFire("Route57PantryFire_A", new Vector3(1.20f, 0.04f, 6.40f), template, 0.28f,
                 "门洞里堆放的包装纸箱在燃烧！这是 A 类固体火灾，也是撤离通道上的直接障碍");
-            var panFireB = EnsureScenarioFire("Route57PantryFire_B", new Vector3(-2.40f, 0.04f, 0.30f), template, 0.28f,
-                "西侧开口的垃圾袋与纸箱在燃烧！这是 A 类固体火灾，也是撤离通道上的直接障碍");
+            var panFireB = EnsureScenarioFire("Route57PantryFire_B", new Vector3(1.00f, 0.04f, 5.60f), template, 0.28f,
+                "北侧过道的垃圾袋与纸箱在燃烧！这是 A 类固体火灾，也是撤离通道上的直接障碍");
             SetupRouteFireStory(panFireA.transform, "门洞纸箱");
-            SetupRouteFireStory(panFireB.transform, "西侧垃圾");
+            SetupRouteFireStory(panFireB.transform, "北侧垃圾");
 
             var panSmokeA = EnsureScenarioSmoke("Route57PantrySmoke_A",
-                new Vector3(2.20f, 0.95f, -0.45f), new Color(0.24f, 0.24f, 0.26f, 0.70f), 9f);
+                new Vector3(1.20f, 0.95f, 6.40f), new Color(0.24f, 0.24f, 0.26f, 0.70f), 9f);
             var panSmokeB = EnsureScenarioSmoke("Route57PantrySmoke_B",
-                new Vector3(-2.40f, 0.95f, 0.30f), new Color(0.24f, 0.24f, 0.26f, 0.70f), 9f);
+                new Vector3(1.00f, 0.95f, 5.60f), new Color(0.24f, 0.24f, 0.26f, 0.70f), 9f);
 
             var panPointA = EnsureExtinguishPoint("ExtinguishPoint_Route57Pantry_A",
-                new Vector3(2.20f, 0.02f, -2.20f), panFireA).GetComponent<ExtinguishPoint>();
+                new Vector3(1.20f, 0.02f, 6.40f), panFireA).GetComponent<ExtinguishPoint>();
             var panPointB = EnsureExtinguishPoint("ExtinguishPoint_Route57Pantry_B",
-                new Vector3(-2.40f, 0.02f, -1.55f), panFireB).GetComponent<ExtinguishPoint>();
+                new Vector3(1.00f, 0.02f, 5.60f), panFireB).GetComponent<ExtinguishPoint>();
 
             var panBlockA = EnsurePaperRouteBlocker("Route57PantryBlocker_A",
-                new Vector3(2.20f, 1.10f, -0.45f), new Vector3(1.05f, 2.20f, 0.62f));
+                new Vector3(1.20f, 1.10f, 6.40f), new Vector3(1.05f, 2.20f, 0.62f));
             var panBlockB = EnsurePaperRouteBlocker("Route57PantryBlocker_B",
-                new Vector3(-2.40f, 1.10f, 0.35f), new Vector3(2.60f, 2.20f, 0.60f));
+                new Vector3(1.00f, 1.10f, 5.60f), new Vector3(2.60f, 2.20f, 0.60f));
 
             foreach (var p in new[] { elPointA, elPointB, panPointA, panPointB })
                 if (p != null) p.gameObject.SetActive(false);
@@ -4644,12 +4644,12 @@ namespace FireSafety.EditorTools
                         s.exitIndexB = 1;
                         var b = MakeAnchors(anchors.transform, "Route60Pantry_B", new[]
                         {
-                            new Vector3(1.60f, 0.02f, -1.20f), new Vector3(0.40f, 0.02f, 1.20f),
-                            new Vector3(0.20f, 0.02f, 4.60f), new Vector3(2.00f, 0.02f, 7.00f)
+                            new Vector3(1.60f, 0.02f, 7.00f), new Vector3(1.20f, 0.02f, 6.00f),
+                            new Vector3(1.00f, 0.02f, 5.60f), new Vector3(2.40f, 0.02f, 9.20f)
                         });
                         s.routeBAnchors = b;
                         BuildPaperRouteDashes("Route57Line_Pantry_B",
-                            DashLine(new Vector3(3.30f, 0.02f, -1.30f), b, doorB),
+                            DashLine(new Vector3(3.60f, 0.02f, 8.20f), b, doorB),
                             new Color(0.10f, 0.82f, 0.96f), "Route60PantryLineB");
                     }
                 }
@@ -4833,14 +4833,12 @@ namespace FireSafety.EditorTools
             Boxing(root.transform, "WingNNorthWall_East", new Vector3(5.80f, 1.50f, 9.60f),
                 new Vector3(2.90f, 3.00f, 0.20f), wallMat, true);
 
-            // 三个办公工位（z≈6.60）：桌 + 椅，椅面朝向过道
+            // 三个办公工位（z≈6.60）：仅保留桌子；第 65 轮移除挡在中央过道的椅子，保证 z 4.0~6.2 走道净空。
             float[] podX = { -4.75f, 0.00f, 4.75f };
             for (int i = 0; i < podX.Length; i++)
             {
                 Boxing(root.transform, "WingNDesk_" + (i + 1), new Vector3(podX[i], 0.40f, 6.60f),
                     new Vector3(1.60f, 0.08f, 0.80f), deskMat, true);
-                Boxing(root.transform, "WingNChair_" + (i + 1), new Vector3(podX[i], 0.45f, 5.90f),
-                    new Vector3(0.50f, 0.90f, 0.50f), seatMat, true);
             }
 
             // 新茶水间（z 7.80~9.60，东侧 x 1.60~6.80）：隔断 + 台面 + 茶几 + 书柜 + 凳
@@ -4893,21 +4891,21 @@ namespace FireSafety.EditorTools
             BuildPaperRouteDashes("Route59Line_Electrical_D", DashLine(elSplit, elD, doorB),
                 new Color(0.30f, 0.82f, 0.55f), "Route59ElectricalLineD");
 
-            // 茶水间：分叉 (3.30, -1.30)，备用走廊向北穿新区折向北门
-            var panSplit = new Vector3(3.30f, 0.02f, -1.30f);
+            // 茶水间：分叉 (3.60, 8.20)，备用走廊向北穿新区折向北门
+            var panSplit = new Vector3(3.60f, 0.02f, 8.20f);
             var panC = MakeAnchors(parent, "Route59Pantry_C", new[]
             {
-                new Vector3(1.20f, 0.02f, -1.60f), new Vector3(-0.80f, 0.02f, 0.40f),
-                new Vector3(-1.20f, 0.02f, 3.60f), new Vector3(0.60f, 0.02f, 6.40f)
+                new Vector3(2.60f, 0.02f, 8.00f), new Vector3(1.60f, 0.02f, 6.60f),
+                new Vector3(1.00f, 0.02f, 5.60f), new Vector3(2.40f, 0.02f, 9.20f)
             });
             var panD = MakeAnchors(parent, "Route59Pantry_D", new[]
             {
-                new Vector3(2.60f, 0.02f, -2.30f), new Vector3(1.20f, 0.02f, -0.60f),
-                new Vector3(0.20f, 0.02f, 3.60f), new Vector3(2.00f, 0.02f, 6.40f)
+                new Vector3(3.00f, 0.02f, 8.20f), new Vector3(2.00f, 0.02f, 7.00f),
+                new Vector3(1.00f, 0.02f, 5.60f), new Vector3(2.40f, 0.02f, 9.20f)
             });
-            var panSignC = BuildPaperRouteSign("Route59Sign_Pantry_C", new Vector3(-1.90f, 0f, 3.60f), 0f,
+            var panSignC = BuildPaperRouteSign("Route59Sign_Pantry_C", new Vector3(1.60f, 0f, 6.60f), 0f,
                 new Color(0.10f, 0.82f, 0.96f), "备用走廊 · 西线");
-            var panSignD = BuildPaperRouteSign("Route59Sign_Pantry_D", new Vector3(0.60f, 0f, 3.60f), 0f,
+            var panSignD = BuildPaperRouteSign("Route59Sign_Pantry_D", new Vector3(1.00f, 0f, 5.60f), 0f,
                 new Color(0.30f, 0.82f, 0.55f), "备用走廊 · 东线");
             BuildPaperRouteDashes("Route59Line_Pantry_C", DashLine(panSplit, panC, doorB),
                 new Color(0.10f, 0.82f, 0.96f), "Route59PantryLineC");

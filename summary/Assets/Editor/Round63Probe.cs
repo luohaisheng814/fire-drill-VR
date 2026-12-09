@@ -21,7 +21,7 @@ namespace FireSafety.EditorTools
     {
         const string ScenePath = "Assets/Scenes/FireSafetyOffice.unity";
         const string ShotDir = @"D:\43763\VR\summary\Logs\shots";
-        const string ReportPath = @"D:\43763\VR\summary\Logs\shots\_round64_probe.txt";
+        const string ReportPath = @"D:\43763\VR\summary\Logs\shots\_round65_probe.txt";
         const float HardTimeout = 200f;
 
         static readonly List<string> Log = new List<string>();
@@ -198,14 +198,17 @@ namespace FireSafety.EditorTools
                         {
                             if (sc == null || sc.fire == null) continue;
                             Vector3 f = sc.fire.transform.position;
-                            bool inBounds = f.x > -6.9f && f.x < 7.4f && f.z > -8.2f && f.z < 4.2f;
+                            bool inBounds = f.x > -6.9f && f.x < 7.4f && f.z > -8.2f && f.z < 9.8f;
                             Check(sc.shortName + " 起火点在房间边界内", inBounds, f.ToString("F2"));
+                            if (sc.shortName.Contains("茶水间"))
+                                Check("茶水间起火点在北侧新区茶水间 (4.20, 9.02)",
+                                    Mathf.Abs(f.x - 4.20f) < 0.2f && Mathf.Abs(f.z - 9.02f) < 0.2f, f.ToString("F2"));
                             if (sc.spawnPoints != null)
                                 foreach (var p in sc.spawnPoints)
                                 {
                                     if (p == null) continue;
                                     bool inside = p.position.x > -6.9f && p.position.x < 7.4f
-                                        && p.position.z > -8.2f && p.position.z < 4.2f;
+                                        && p.position.z > -8.2f && p.position.z < 9.8f;
                                     float d = Vector3.Distance(
                                         new Vector3(p.position.x, 0f, p.position.z),
                                         new Vector3(f.x, 0f, f.z));
@@ -270,7 +273,7 @@ namespace FireSafety.EditorTools
                             Check("北门门扇绕门轴转角 ≥30°", ang >= 30f, "angle=" + ang.ToString("0.0"));
                         }
                     }
-                    ShotHere("g64_doorB.png", 55f);
+                    ShotHere("g65_doorB.png", 55f);
                     Next(5);
                     return;
                 }
@@ -287,7 +290,7 @@ namespace FireSafety.EditorTools
                 case 6:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.8f) return;
-                    ShotHere("g64_north_plaza.png", 55f);
+                    ShotHere("g65_north_plaza.png", 55f);
                     Next(7);
                     return;
                 }
@@ -329,7 +332,7 @@ namespace FireSafety.EditorTools
                             Check("东门门扇绕门轴转角 ≥30°", ang >= 30f, "angle=" + ang.ToString("0.0"));
                         }
                     }
-                    ShotHere("g64_doorA.png", 55f);
+                    ShotHere("g65_doorA.png", 55f);
                     Next(9);
                     return;
                 }
@@ -338,7 +341,7 @@ namespace FireSafety.EditorTools
                 case 9:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.3f) return;
-                    PlacePlayer(new Vector3(0.20f, 0f, -1.60f), new Vector3(0.20f, 1.30f, 7.00f));
+                    PlacePlayer(new Vector3(0.00f, 0f, 5.00f), new Vector3(4.20f, 1.30f, 9.02f));
                     Next(10);
                     return;
                 }
@@ -346,7 +349,16 @@ namespace FireSafety.EditorTools
                 case 10:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.8f) return;
-                    ShotHere("g64_layout.png", 55f);
+                    ShotHere("g65_wing.png", 55f);
+                    PlacePlayer(new Vector3(-3.50f, 0f, 6.60f), new Vector3(4.20f, 1.20f, 9.02f));
+                    Next(11);
+                    return;
+                }
+
+                case 11:
+                {
+                    if (Time.realtimeSinceStartup - _phaseT < 0.8f) return;
+                    ShotHere("g65_pantry.png", 55f);
                     Finish("DONE");
                     return;
                 }
