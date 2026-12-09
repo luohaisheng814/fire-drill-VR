@@ -3494,8 +3494,9 @@ namespace FireSafety.EditorTools
                     Check("第63轮：北门铰链开角已设定", Mathf.Abs(south.existingOpenAngle) > 30f,
                         "angle=" + south.existingOpenAngle.ToString("0.0"));
                     Vector3 lp = leaf.position;
-                    bool near = Mathf.Abs(lp.x - 3.60f) < 0.10f && Mathf.Abs(lp.z - 9.60f) < 0.10f;
-                    Check("第63轮：北门门扇位于北侧门洞 (3.60, 9.60)", near, lp.ToString("F2"));
+                    // 门扇挂在西侧铰链边（x≈2.85），闭合后盖住 x∈[2.85,4.35] 的北侧门洞，z≈9.60。
+                    bool near = lp.x > 2.70f && lp.x < 4.50f && Mathf.Abs(lp.z - 9.60f) < 0.10f;
+                    Check("第63轮：北门门扇位于北侧门洞 (铰链边 x≈2.85, z=9.60)", near, lp.ToString("F2"));
                     // 复用真门后不再残留自建门框 / 门板基本体
                     bool builtinLeft = false;
                     foreach (Transform ch in south.transform)

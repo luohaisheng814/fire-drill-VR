@@ -220,6 +220,10 @@ namespace FireSafety
             rootGo.transform.SetParent(transform, false);
             rootGo.transform.position = boardCenter;
             rootGo.transform.rotation = Quaternion.Euler(0f, facingYaw, 0f);
+            // 第 68 轮：yaw≈180 的知识板正面背向玩家，世界画布从背面看时文字左右镜像；
+            // 沿本地 X 反向缩放，把背面视图翻正（面板左右顺序由 reverseOrder 控制）。
+            if (Mathf.Abs(facingYaw - 180f) < 1f)
+                rootGo.transform.localScale = new Vector3(-1f, 1f, 1f);
             _root = rootGo.transform;
 
             // 展板沿墙排开：本地 +X 就是「从玩家左边数到右边」（reverseOrder 已处理方向）
@@ -304,13 +308,24 @@ namespace FireSafety
 
         void BuildFloorText()
         {
-            var panel = MakeCanvas("KnowledgeFloorText", Vector3.zero, floorTextSize,
-                                   Quaternion.Euler(90f, floorTextYaw, 0f)).gameObject;
-            // 地面字用世界坐标定位，不跟展板一起转
+            // 地面字挂在组件本体下（不跟随镜像根节点），法线朝上，避免从上方俯视时文字左右镜像。
+            var go = new GameObject("KnowledgeFloorText", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            go.transform.SetParent(transform, false);
+            var panel = go.transform;
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.sortingOrder = 300;
+            var rt = go.GetComponent<RectTransform>();
+            float px = 1000f;
+            float py = px * floorTextSize.y / Mathf.Max(0.0001f, floorTextSize.x);
+            rt.sizeDelta = new Vector2(px, py);
+            float s = floorTextSize.x / px;
+            rt.localScale = new Vector3(s, s, s);
+            // 地面字用世界坐标定位；X 转 -90° 使板面法线朝上（+Y），字头朝 floorTextYaw 方向。
             panel.transform.position = floorTextCenter;
-            panel.transform.rotation = Quaternion.Euler(90f, floorTextYaw, 0f);
+            panel.transform.rotation = Quaternion.Euler(-90f, floorTextYaw, 0f);
             // 地面喷涂：深绿底 + 白字，远看像刷在地砖上的一条标语带
-            var bg = panel.AddComponent<Image>();
+            var bg = go.AddComponent<Image>();
             bg.color = new Color(0.06f, 0.28f, 0.18f, 0.90f);
             bg.raycastTarget = false;
             AddText(panel.transform, "Text", floorText, 34, FontStyle.Bold,

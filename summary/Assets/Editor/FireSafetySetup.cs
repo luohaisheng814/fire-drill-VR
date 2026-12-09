@@ -123,6 +123,9 @@ namespace FireSafety.EditorTools
             // 5.8d 第 67 轮：补齐北侧新区照明（顶灯 / 台灯 / 落地灯 / 壁灯），暖白光分层照亮房间
             SetupRound67WingLighting();
 
+            // 5.8e 第 68 轮：清新区地面散落木板 / 杂物；旧茶水间 1:1 复制到新区东侧；西侧休闲区；重置北门门体铰链；翻正北侧知识板镜像文字
+            SetupRound68Wing();
+
             // 5.9 门外开阔场地：安全出口门背后不再是一条封死的窄走廊
             SetupOutdoorPlaza();
 
@@ -167,6 +170,10 @@ namespace FireSafety.EditorTools
 
             // 11.9 第 60 轮：删除竖排路线牌、双出口封堵闸、双广场知识板、两出生点/两出口路线、纸张避火
             SetupRound60();
+
+            // 5.8f 第 68 轮：路线/门体装配完成后再清新区地面杂物，并重置北门门体铰链（不被后续流程覆盖）。
+            ClearR68WingDebris();
+            ApplyR68NorthDoorFix();
 
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
@@ -5009,6 +5016,171 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log("[Setup] ✔ 第 67 轮：新区照明补齐（吸顶灯 4 / 工位台灯 3 / 落地灯 1 / 壁灯 4），暖白光分层照亮房间。");
+        }
+
+        // ================================================================
+        // 第 68 轮：新区清障 / 茶水间复制 / 休闲区 / 北门门体 / 知识板文字翻正
+        // 依据：NFPC 101  소형소화기 보행거리 ≤20 m·거치 높이 ≤1.5 m·표지 부착；
+        //       NFTC 303  유도등·유도표지 상시 점등；대피로 적치물 금지（국민안전24 / 재난안전포털）。
+        // ================================================================
+        static void SetupRound68Wing()
+        {
+            BuildR68PantryCopy();
+            BuildR68Lounge();
+            // 清障与北门门体重置放在所有路线/门体装配（SetupRound59/60）之后执行，避免被后续流程覆盖。
+            Debug.Log("[Setup] ✔ 第 68 轮：新区清障 / 茶水间复制 / 休闲区 / 北门门体 / 知识板翻正完成。");
+        }
+
+        // ① 清除新区（z 4.0~9.6）地面横放的散落杂物：纸箱 RouteBox_*、烧焦纸片 RoutePaper_*。
+        //    保留路线虚线箭头、立柱、灯具、固定家具、火情/烟雾 VFX、灭火器、出生点、路线 blocker 与室外广场件。
+        static void ClearR68WingDebris()
+        {
+            int removed = 0;
+            var all = UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var tr in all)
+            {
+                if (tr == null) continue;
+                var p = tr.position;
+                if (p.z <= 4.0f || p.z >= 9.6f) continue;
+                string n = tr.name;
+                bool loose = n.StartsWith("RouteBox_") || n.StartsWith("RoutePaper_");
+                if (!loose) continue;
+                Debug.Log($"[Setup] R68 清除新区散落杂物 {n} @({p.x:0.00},{p.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                removed++;
+            }
+            Debug.Log($"[Setup] ✔ 第 68 轮：新区地面散落杂物清除 {removed} 件，保障대피로净空。");
+        }
+
+        // ② 把旧区域茶水间（两台台面 + 微波炉 + 水杯）1:1 复制到新区东侧，相对布局与旧室一致。
+        static void BuildR68PantryCopy()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+
+            // 清掉上一轮装配遗留的复制组，保证幂等
+            var oldGroup = root.transform.Find("PantryCopy");
+            if (oldGroup != null) UnityEngine.Object.DestroyImmediate(oldGroup.gameObject, true);
+            var group = new GameObject("PantryCopy");
+            group.transform.SetParent(root.transform, false);
+
+            // 旧室茶水间源对象（旧室 z<0）：两台台面 + 微波炉 + 桌面水杯
+            Transform FindOld(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact && tr.position.z < 0f) return tr;
+                }
+                return null;
+            }
+
+            // 旧室台面沿东墙南北排布：x≈6.68，z=-0.74 / -1.74。
+            // 新区东侧镜像排布：x≈6.55，z=8.20 / 7.20；统一平移量。
+            Vector3 counterAOld = new Vector3(6.68f, 0f, -0.74f);
+            Vector3 counterANew = new Vector3(6.55f, 0f, 8.20f);
+            Vector3 delta = counterANew - counterAOld;
+
+            Transform[] sources =
+            {
+                FindOld("counter_b_3"), FindOld("counter_b_3 (1)"),
+                FindOld("microwave_old")
+            };
+            foreach (var src in sources)
+            {
+                if (src == null) continue;
+                var copy = UnityEngine.Object.Instantiate(src.gameObject);
+                copy.name = src.name + "_Copy";
+                copy.transform.SetParent(group.transform, false);
+                copy.transform.position = src.position + delta;
+                copy.transform.localRotation = src.localRotation;
+                copy.transform.localScale = src.localScale;
+            }
+
+            // 桌面上的水杯（coffee_cup / coffee_cup_f）随台面一起平移
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || tr.position.z >= 0f) continue;
+                string n = tr.name;
+                if (!n.StartsWith("coffee_cup")) continue;
+                var copy = UnityEngine.Object.Instantiate(tr.gameObject);
+                copy.name = n + "_Copy";
+                copy.transform.SetParent(group.transform, false);
+                copy.transform.position = tr.position + delta;
+                copy.transform.localRotation = tr.localRotation;
+                copy.transform.localScale = tr.localScale;
+            }
+        }
+
+        // ③ 新区西侧休闲区：小圆桌 + 两把休闲椅（仿旧室家具口径，不挡中央过道）。
+        static void BuildR68Lounge()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var oldGroup = root.transform.Find("WingLounge");
+            if (oldGroup != null) UnityEngine.Object.DestroyImmediate(oldGroup.gameObject, true);
+            var group = new GameObject("WingLounge");
+            group.transform.SetParent(root.transform, false);
+
+            string tablePath = "Assets/VNB - Office Set/Prefabs/Furniture/table_circular.prefab";
+            string chairPath = "Assets/VNB - Office Set/Prefabs/Furniture/modern_chair.prefab";
+
+            var table = AssetDatabase.LoadAssetAtPath<GameObject>(tablePath);
+            if (table != null)
+            {
+                var t = UnityEngine.Object.Instantiate(table);
+                t.name = "LoungeTable";
+                t.transform.SetParent(group.transform, false);
+                t.transform.position = new Vector3(-5.20f, 0f, 8.50f);
+                t.transform.localRotation = Quaternion.identity;
+            }
+
+            var chair = AssetDatabase.LoadAssetAtPath<GameObject>(chairPath);
+            if (chair != null)
+            {
+                Vector3[] chairPos = { new Vector3(-5.20f, 0f, 7.95f), new Vector3(-5.20f, 0f, 9.05f) };
+                for (int i = 0; i < chairPos.Length; i++)
+                {
+                    var c = UnityEngine.Object.Instantiate(chair);
+                    c.name = "LoungeChair_" + (i + 1);
+                    c.transform.SetParent(group.transform, false);
+                    c.transform.position = chairPos[i];
+                    c.transform.localRotation = Quaternion.Euler(0f, i == 0 ? 0f : 180f, 0f);
+                }
+            }
+        }
+
+        // ④ 北门门体重置：上一轮把门扇相对铰链居中，导致开门绕中轴、门洞被挡住。
+        //    这里从 door_b_variant 预制体重新克隆自然铰链，摆到北门门洞，与东门同一套门扇与开关方式。
+        static void ApplyR68NorthDoorFix()
+        {
+            var doorB = GameObject.Find("ExitDoorB");
+            if (doorB == null) return;
+            var comp = doorB.GetComponent<ExitDoor>();
+            if (comp == null) comp = doorB.AddComponent<ExitDoor>();
+
+            // 拆掉旧的居中克隆体
+            var oldLeaf = GameObject.Find("ExitDoorBLeaf");
+            if (oldLeaf != null) UnityEngine.Object.DestroyImmediate(oldLeaf.gameObject, true);
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(DoorVariantPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("[Setup] R68：找不到 door_b_variant 预制体，北门保留回退门体。");
+                return;
+            }
+
+            var leaf = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            leaf.name = "ExitDoorBLeaf";
+            leaf.transform.SetParent(doorB.transform, false);
+            // 北门朝北朝向室外（yaw 180），铰链落在门洞西侧边（x≈2.85），门板向东侧闭合门洞。
+            leaf.transform.position = new Vector3(2.85f, 0f, 9.60f);
+            leaf.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            leaf.transform.localScale = Vector3.one;
+
+            comp.existingDoorRoot = leaf.transform;
+            comp.existingOpenAngle = 95f;
+            EditorUtility.SetDirty(doorB);
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

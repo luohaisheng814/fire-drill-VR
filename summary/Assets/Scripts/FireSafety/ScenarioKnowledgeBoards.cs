@@ -207,7 +207,9 @@ namespace FireSafety
             float py = px * spec.size.y / Mathf.Max(0.0001f, spec.size.x);
             rt.sizeDelta = new Vector2(px, py);
             float s = spec.size.x / px;
-            rt.localScale = new Vector3(s, s, s);
+            // 第 68 轮：yaw≈180 的展板从背面看文字左右镜像，沿本地 X 反向缩放翻正。
+            rt.localScale = Mathf.Abs(spec.yaw - 180f) < 1f
+                ? new Vector3(-s, s, s) : new Vector3(s, s, s);
 
             var bg = go.AddComponent<Image>();
             bg.color = new Color(0.05f, 0.15f, 0.19f, 1f);
