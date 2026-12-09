@@ -3185,8 +3185,17 @@ namespace FireSafety.EditorTools
             if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
             if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlendAlpha")) mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.72f, 0.86f, 0.95f, 0.16f));
+            // 第 61 轮：修「折射/双影」。玻璃原来是 Cull Off（正反两面都画），0.035 米厚立方体的背面
+            // 相对正面错开 3.5 厘米再叠一层半透明，看起来就是棱面折射/重影；改回 Cull Back，只画朝相机一面。
+            // 同时关掉屏幕空间反射（SSR）在透明玻璃上的采样，避免镜面把附近室内景物反成一层糊影。
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 1f);
+            if (mat.HasProperty("_ScreenSpaceReflections")) mat.SetFloat("_ScreenSpaceReflections", 0f);
+            if (mat.HasProperty("_ScreenSpaceReflectionsContributeTransparent")) mat.SetFloat("_ScreenSpaceReflectionsContributeTransparent", 0f);
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             // 第 45 轮：窗户反复被反馈「闪」（第 4 次）。玻璃原来是 smoothness 0.88 的强高光面，
             // 室内日光点光在玻璃上打出一个很小很亮的白斑，玩家头部轻微一动（VR 里必然有）
             // 高光斑就在窗面上跳；再叠加窗前的半透明烟雾粒子，透明排序逐帧重排 → 看上去就是闪。
@@ -3200,7 +3209,10 @@ namespace FireSafety.EditorTools
             mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.08f);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            // 预乘关键字必须立刻落盘：仅 SetDirty 不会把内存里的 DisableKeyword 写回 .mat，
+            // 下次从磁盘加载时预乘仍会被带上，和 SrcAlpha/OneMinusSrcAlpha 混合状态配错。
+            AssetDatabase.SaveAssetIfDirty(mat);
             // 第 43 轮：玻璃固定排在排烟粒子（queue 3000）之前，避免两者同队列时
             // 每帧按距离重排、窗面忽明忽暗（第 43 轮玩家反馈的「窗户闪烁」主因之一）。
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 10;

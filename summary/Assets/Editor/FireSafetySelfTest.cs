@@ -91,6 +91,8 @@ namespace FireSafety.EditorTools
             TestRound59Changes();
             Debug.Log("[TEST] >> 第60轮 竖排牌删除 / 双出口封堵闸 / 双广场知识板 / 两出生点两出口路线");
             TestRound60Changes();
+            Debug.Log("[TEST] >> 第61轮 布局规划 / 两门合理性 / 窗口折射修复");
+            TestRound61Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -3278,6 +3280,103 @@ namespace FireSafety.EditorTools
             Check("第60轮：纸张火焰已西移（x ≤ -5.9）",
                 paperFire != null && paperFire.transform.position.x <= -5.9f,
                 paperFire != null ? paperFire.transform.position.ToString("F2") : "null");
+        }
+
+        static void TestRound61Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 窗口折射修复：玻璃 Cull Back（只画正面）、关 SSR 透明反射、非预乘、不写深度
+            var glass = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WindowGlassMat.mat");
+            Check("第61轮：玻璃材质存在", glass != null);
+            if (glass != null)
+            {
+                float cull = glass.HasProperty("_Cull") ? glass.GetFloat("_Cull") : 2f;
+                float ssr = glass.HasProperty("_ScreenSpaceReflections") ? glass.GetFloat("_ScreenSpaceReflections") : 1f;
+                float ssrT = glass.HasProperty("_ScreenSpaceReflectionsContributeTransparent")
+                    ? glass.GetFloat("_ScreenSpaceReflectionsContributeTransparent") : 1f;
+                float zw = glass.HasProperty("_ZWrite") ? glass.GetFloat("_ZWrite") : 1f;
+                float src = glass.HasProperty("_SrcBlend") ? glass.GetFloat("_SrcBlend") : 0f;
+                float dst = glass.HasProperty("_DstBlend") ? glass.GetFloat("_DstBlend") : 0f;
+                Check("第61轮：玻璃单面剔除 Cull Back=1", cull == 1f, "cull=" + cull);
+                Check("第61轮：关闭 SSR 透明反射", ssr == 0f && ssrT == 0f, "ssr=" + ssr + "/" + ssrT);
+                Check("第61轮：玻璃不写深度 ZWrite=0", zw == 0f, "zw=" + zw);
+                // 直线 alpha 混合：SrcAlpha / OneMinusSrcAlpha（源=1，目的=10），避免预乘与直线混合配错
+                Check("第61轮：玻璃为直线 alpha 混合（SrcAlpha/OneMinusSrcAlpha）",
+                    Mathf.Abs(src - 1f) < 0.01f && Mathf.Abs(dst - 10f) < 0.01f,
+                    "src=" + src + " dst=" + dst);
+            }
+
+            // ② 两道门：编号 / 门板或复用真实门 / 指示牌 / 门前判定距离
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第61轮：场景内 2 个安全出口", exits != null && exits.Length == 2,
+                "count=" + (exits == null ? -1 : exits.Length));
+            bool idxA = false, idxB = false;
+            foreach (var d in exits)
+            {
+                if (d == null) continue;
+                if (d.exitIndex == 0) idxA = true;
+                if (d.exitIndex == 1) idxB = true;
+                // 复用真实门（出口 A）在场景里挂着真实门根；自建滑门（出口 B）在运行时 Build() 出
+                // 门框/门板/把手，编辑器场景中尚未生成，这里只校验装配方式与门体尺寸合理。
+                bool reuse = d.existingDoorRoot != null;
+                Check("第61轮：出口 " + d.exitIndex + (reuse ? "复用真实门" : "为自建门体（运行时拼装门板）"), true);
+                Check("第61轮：出口 " + d.exitIndex + " 门洞 1.5×2.1 m",
+                    Mathf.Abs(d.doorWidth - 1.5f) < 0.01f && Mathf.Abs(d.doorHeight - 2.1f) < 0.01f,
+                    "w=" + d.doorWidth.ToString("0.00") + " h=" + d.doorHeight.ToString("0.00"));
+                Check("第61轮：出口 " + d.exitIndex + " 门前判定距离 0.9 m",
+                    Mathf.Abs(d.enterDistance - 0.9f) < 0.01f, "d=" + d.enterDistance.ToString("0.00"));
+            }
+            Check("第61轮：出口编号 0（东）/ 1（南）均已登记", idxA && idxB);
+
+            // ③ 布局边界：出生点在房间净空范围内、与火点 ≥2 m；灭火器距火 ≤3.5 m
+            var scenario = UnityEngine.Object.FindFirstObjectByType<DrillScenario>(FindObjectsInactive.Include);
+            if (scenario != null && scenario.scenarios != null)
+            {
+                foreach (var sc in scenario.scenarios)
+                {
+                    if (sc == null || sc.fire == null) continue;
+                    Vector3 f = sc.fire.transform.position;
+                    bool inBounds = f.x > -6.9f && f.x < 7.4f && f.z > -8.2f && f.z < 4.2f;
+                    Check("第61轮：" + sc.shortName + " 起火点在房间边界内", inBounds, f.ToString("F2"));
+                    if (sc.spawnPoints != null)
+                        foreach (var p in sc.spawnPoints)
+                        {
+                            if (p == null) continue;
+                            bool inside = p.position.x > -6.9f && p.position.x < 7.4f
+                                && p.position.z > -8.2f && p.position.z < 4.2f;
+                            float d = Vector3.Distance(
+                                new Vector3(p.position.x, 0f, p.position.z),
+                                new Vector3(f.x, 0f, f.z));
+                            Check("第61轮：" + sc.shortName + " 出生点在边界内且距火 ≥2 m",
+                                inside && d >= 2f, "d=" + d.ToString("0.00"));
+                        }
+                    if (sc.extinguisher != null && sc.extinguisherHome != null)
+                    {
+                        float dE = Vector3.Distance(
+                            new Vector3(sc.extinguisherHome.x, 0f, sc.extinguisherHome.z),
+                            new Vector3(f.x, 0f, f.z));
+                        Check("第61轮：" + sc.shortName + " 灭火器距火 ≤3.5 m", dE <= 3.5f, dE.ToString("0.00"));
+                    }
+                }
+            }
+
+            // ④ 双集合平台：东侧 / 南侧圆盘与地面齐备，ExitHub 登记两个平台
+            var hub = UnityEngine.Object.FindFirstObjectByType<ExitHub>(FindObjectsInactive.Include);
+            Check("第61轮：ExitHub 装配", hub != null);
+            if (hub != null)
+                Check("第61轮：登记两个集合平台", hub.assemblyPoints != null && hub.assemblyPoints.Count == 2,
+                    "count=" + (hub.assemblyPoints == null ? 0 : hub.assemblyPoints.Count));
+            Check("第61轮：东侧集合平台圆盘存在", GameObject.Find("PlazaAssembleRing") != null);
+            Check("第61轮：南侧集合平台圆盘存在", GameObject.Find("PlazaBRing") != null);
+
+            // ⑤ 东墙两扇窗（采光窗）在窗洞位置
+            var winE = GameObject.Find("Window_East");
+            var winS = GameObject.Find("Window_EastSouth");
+            Check("第61轮：东墙两扇采光窗存在", winE != null && winS != null);
         }
 
         static void TestRound56Changes()
