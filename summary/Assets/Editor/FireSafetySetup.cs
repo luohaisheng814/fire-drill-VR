@@ -1108,9 +1108,17 @@ namespace FireSafety.EditorTools
             // 名称 / 中心点 / 尺寸（单位：米）
             // 第 25 轮：Wall_CorridorEast 只留「茶水间东侧」那段（z -4~0.1），
             // 走廊东端（z 0.1~3.9）留空 —— 安全出口门从这里出去，接门外的开阔场地。
+            // 第 62 轮：南墙（Wall_SouthWing）原来整面 6.0 m 厚墙把南侧备用出口
+            // （x=-1.50, z=-7.85）完全封死。门洞宽 1.5 m（x ∈ [-2.25, -0.75]），
+            // 南墙只保留门洞西侧一段；东侧由 Wall_WingEast 转角墙收口。
+            var legacySouth = root.transform.Find("Wall_SouthWing");
+            if (legacySouth != null) UnityEngine.Object.DestroyImmediate(legacySouth.gameObject);
+            var legacySouthSkirt = root.transform.Find("Wall_SouthWing_Skirt");
+            if (legacySouthSkirt != null) UnityEngine.Object.DestroyImmediate(legacySouthSkirt.gameObject);
+
             var defs = new[]
             {
-                new { name = "Wall_SouthWing",   pos = new Vector3(-3.75f, 1.50f, -8.10f), size = new Vector3(6.00f, 3.00f, 0.20f) },
+                new { name = "Wall_SouthWing_West", pos = new Vector3(-4.50f, 1.50f, -8.10f), size = new Vector3(4.50f, 3.00f, 0.20f) },
                 new { name = "Wall_WingEast",    pos = new Vector3(-0.85f, 1.50f, -6.00f), size = new Vector3(0.20f, 3.00f, 4.00f) },
                 new { name = "Wall_LobbySouth",  pos = new Vector3(3.15f, 1.50f, -4.10f), size = new Vector3(8.20f, 3.00f, 0.20f) },
                 new { name = "Wall_CorridorEast",pos = new Vector3(7.15f, 1.50f, -1.95f), size = new Vector3(0.20f, 3.00f, 4.10f) },
@@ -4323,22 +4331,14 @@ namespace FireSafety.EditorTools
         /// </summary>
         static void SetupRound56()
         {
-            // ① 请求支援牌：立在纸张区分叉旁的西侧空地，不挡两条撤离路线
-            var signPos = new Vector3(-3.10f, 0f, -2.30f);
-            var signText = BuildPaperRouteBoard("HelpRequestSign", signPos, 0f,
-                new Color(0.96f, 0.72f, 0.10f), 0.86f, 0.52f, 34, true,
-                "通道受阻 · 请求支援\n注视此牌 1 秒", 1.62f, 1.36f);
-            var signGo = GameObject.Find("HelpRequestSign");
-            if (signGo != null)
+            // ① 请求支援呼叫点：第 62 轮按截图反馈删除室内这块绿色边框立式立牌。
+            //    旧场景里若还残留 HelpRequestSign 实例（及其 HelpRequestPoint 接线），一并销毁；
+            //    请求支援的判定链仍由其他疏散提示承载，不再保留这块立式面板。
+            var staleSign = GameObject.Find("HelpRequestSign");
+            if (staleSign != null) UnityEngine.Object.DestroyImmediate(staleSign.gameObject);
+            foreach (var staleHelp in UnityEngine.Object.FindObjectsByType<HelpRequestPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
-                var help = signGo.GetComponent<HelpRequestPoint>();
-                if (help == null) help = signGo.AddComponent<HelpRequestPoint>();
-                help.engageDistance = 1.8f;
-                help.lookAngle = 34f;
-                help.dwellSeconds = 0.9f;
-                var border = signGo.transform.Find("Border");
-                help.ConfigureVisual(border, signText);
-                EditorUtility.SetDirty(help);
+                if (staleHelp != null) UnityEngine.Object.DestroyImmediate(staleHelp.gameObject);
             }
 
             // ② 分级危险反馈：挂在流程编排对象上，读 PlayerVitals 判定三级
@@ -4388,9 +4388,8 @@ namespace FireSafety.EditorTools
                 EditorUtility.SetDirty(kbBoards);
             }
 
-            Debug.Log("[Setup] ✔ 第 56 轮：请求支援牌=" + signPos.ToString("F2")
-                      + "，分级危险反馈已挂到流程对象，集合点引导锚点已就位（圆盘中心 9.20/0.00），"
-                      + "出口接驳地面已补，情景展板后退到 x 12.30");
+            Debug.Log("[Setup] ✔ 第 56/62 轮：室内请求支援立式立牌已移除，分级危险反馈已挂到流程对象，"
+                      + "集合点引导锚点已就位（圆盘中心 9.20/0.00），出口接驳地面已补，情景展板后退到 x 12.30");
         }
 
         /// <summary>
@@ -4675,6 +4674,10 @@ namespace FireSafety.EditorTools
                 new Color(0.10f, 0.48f, 0.24f), 0.20f, new Color(0.12f, 0.42f, 0.18f));
 
             Boxing(root.transform, "PlazaBGround", new Vector3(cx, -0.05f, cz), new Vector3(w, 0.10f, d), groundMat, true);
+            // 第 62 轮：南门（z=-7.85）到南广场北缘（z=-8.00）之间补一条带碰撞体的门槛接驳地面，
+            // 玩家出门不会悬空跌落；顶面比室内地砖低 4 mm，避免共面闪烁。
+            Boxing(root.transform, "PlazaBThreshold", new Vector3(-1.50f, -0.054f, -7.92f),
+                new Vector3(1.50f, 0.10f, 0.34f), groundMat, true);
             Boxing(root.transform, "PlazaBFence_South", new Vector3(cx, 0.55f, cz - d * 0.5f + 0.05f), new Vector3(w, 1.10f, 0.10f), lowWallMat, true);
             Boxing(root.transform, "PlazaBFence_West", new Vector3(cx - w * 0.5f + 0.05f, 0.55f, cz), new Vector3(0.10f, 1.10f, d), lowWallMat, true);
             Boxing(root.transform, "PlazaBFence_East", new Vector3(cx + w * 0.5f - 0.05f, 0.55f, cz), new Vector3(0.10f, 1.10f, d), lowWallMat, true);

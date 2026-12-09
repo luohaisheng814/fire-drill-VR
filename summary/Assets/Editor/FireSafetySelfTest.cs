@@ -93,6 +93,8 @@ namespace FireSafety.EditorTools
             TestRound60Changes();
             Debug.Log("[TEST] >> 第61轮 布局规划 / 两门合理性 / 窗口折射修复");
             TestRound61Changes();
+            Debug.Log("[TEST] >> 第62轮 南门封堵开口 / 立式立牌删除 / 南门接驳地面 / 自建门可推开");
+            TestRound62Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -1779,7 +1781,7 @@ namespace FireSafety.EditorTools
             Check("场景：存在补墙容器 OfficeWalls", wallsRoot != null);
             if (wallsRoot != null)
             {
-                var expected = new[] { "Wall_SouthWing", "Wall_WingEast", "Wall_LobbySouth", "Wall_CorridorEast" };
+                var expected = new[] { "Wall_SouthWing_West", "Wall_WingEast", "Wall_LobbySouth", "Wall_CorridorEast" };
                 foreach (var n in expected)
                 {
                     var t = wallsRoot.transform.Find(n);
@@ -1793,15 +1795,22 @@ namespace FireSafety.EditorTools
                 }
 
                 // 覆盖范围：四个缺口各自被对应墙板封住
-                var south = wallsRoot.transform.Find("Wall_SouthWing");
+                // 第 62 轮：南墙在 x=-1.50 留出 1.5 m 门洞（x ∈ [-2.25, -0.75]），西侧一段封到 x=-2.25
+                var south = wallsRoot.transform.Find("Wall_SouthWing_West");
                 var wingE = wallsRoot.transform.Find("Wall_WingEast");
                 var lobbyS = wallsRoot.transform.Find("Wall_LobbySouth");
                 var corrE = wallsRoot.transform.Find("Wall_CorridorEast");
                 if (south != null && south.GetComponent<MeshRenderer>() != null)
                 {
                     var b = south.GetComponent<MeshRenderer>().bounds;
-                    Check("补墙：南翼南墙封住 z=-8 的 x∈[-6.75,-0.75]",
-                        b.min.x <= -6.70f && b.max.x >= -0.80f && b.max.z >= -8.0f);
+                    Check("补墙：南墙西段封住 x∈[-6.75,-2.25]、z=-8",
+                        b.min.x <= -6.70f && b.max.x <= -2.20f && b.max.z >= -8.0f,
+                        "x[" + b.min.x.ToString("F2") + "," + b.max.x.ToString("F2") + "]");
+                    // 门洞位置（x=-1.50, z=-8.10）不得再被墙板碰撞体封住
+                    bool blockedBySouth = false;
+                    var col = south.GetComponent<Collider>();
+                    if (col != null && col.enabled) blockedBySouth = col.bounds.Contains(new Vector3(-1.50f, 1.0f, -8.10f));
+                    Check("补墙：南侧门洞 x=-1.50 无墙板封堵（出口可通行）", !blockedBySouth);
                 }
                 if (wingE != null && wingE.GetComponent<MeshRenderer>() != null)
                 {
@@ -3379,31 +3388,85 @@ namespace FireSafety.EditorTools
             Check("第61轮：东墙两扇采光窗存在", winE != null && winS != null);
         }
 
+        static void TestRound62Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 室内「请求支援」绿色边框立式立牌已删除，不得残留对象或接线组件
+            Check("第62轮：室内请求支援立式立牌已删除", GameObject.Find("HelpRequestSign") == null);
+            var residualHelp = UnityEngine.Object.FindFirstObjectByType<HelpRequestPoint>(FindObjectsInactive.Include);
+            Check("第62轮：无残留 HelpRequestPoint 接线", residualHelp == null);
+
+            // ② 南墙在 x=-1.50 留 1.5 m 门洞：旧整面南墙已拆，只剩门洞西侧一段，门洞位置不被墙板碰撞体封住
+            var wallsRoot = GameObject.Find("OfficeWalls");
+            Check("第62轮：存在补墙容器 OfficeWalls", wallsRoot != null);
+            if (wallsRoot != null)
+            {
+                var legacySouth = wallsRoot.transform.Find("Wall_SouthWing");
+                Check("第62轮：旧整面南墙 Wall_SouthWing 已拆除", legacySouth == null);
+                var west = wallsRoot.transform.Find("Wall_SouthWing_West");
+                Check("第62轮：南墙西段（门洞西侧）在位", west != null);
+                if (west != null)
+                {
+                    var col = west.GetComponent<Collider>();
+                    Check("第62轮：南墙西段带碰撞体", col != null && col.enabled);
+                    var blocked = col != null && col.enabled
+                        && col.bounds.Contains(new Vector3(-1.50f, 1.0f, -8.10f));
+                    Check("第62轮：南侧门洞 x=-1.50 不被墙板封堵（出口可通行）", !blocked);
+                    var mr = west.GetComponent<MeshRenderer>();
+                    if (mr != null)
+                    {
+                        var b = mr.bounds;
+                        Check("第62轮：南墙西段止于门洞左缘 x≈-2.25", b.max.x <= -2.20f,
+                            "x[" + b.min.x.ToString("F2") + "," + b.max.x.ToString("F2") + "]");
+                    }
+                }
+            }
+
+            // ③ 南门到南广场之间有带碰撞体的门槛接驳地面，出门不会悬空跌落
+            var plazaB = GameObject.Find("OutdoorPlazaB");
+            Check("第62轮：南侧集合平台 OutdoorPlazaB 存在", plazaB != null);
+            if (plazaB != null)
+            {
+                var threshold = plazaB.transform.Find("PlazaBThreshold");
+                Check("第62轮：南门接驳地面 PlazaBThreshold 在位", threshold != null);
+                if (threshold != null)
+                {
+                    var tcol = threshold.GetComponent<Collider>();
+                    Check("第62轮：接驳地面带碰撞体", tcol != null && tcol.enabled);
+                }
+            }
+
+            // ④ 玻璃材质：直线 alpha 混合（SrcAlpha/OneMinusSrcAlpha），与淡蓝半透明口径一致
+            //    注：URP Lit 在本工程会把 _ALPHAPREMULTIPLY_ON 作为陈旧局部关键字序列化保留，
+            //    真正决定渲染口径的是混合因子；这里断言混合因子，不校验陈旧关键字（沿用第 61 轮口径）。
+            var glass = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WindowGlassMat.mat");
+            Check("第62轮：玻璃材质存在", glass != null);
+            if (glass != null)
+            {
+                float src = glass.HasProperty("_SrcBlend") ? glass.GetFloat("_SrcBlend") : -1f;
+                float dst = glass.HasProperty("_DstBlend") ? glass.GetFloat("_DstBlend") : -1f;
+                Check("第62轮：玻璃直线 alpha 混合 SrcAlpha/OneMinusSrcAlpha",
+                    Mathf.Abs(src - 1f) < 0.01f && Mathf.Abs(dst - 10f) < 0.01f,
+                    "src=" + src + " dst=" + dst);
+            }
+        }
+
         static void TestRound56Changes()
         {
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
                 "Assets/Scenes/FireSafetyOffice.unity",
                 UnityEditor.SceneManagement.OpenSceneMode.Single);
 
-            // ① 请求支援呼叫点（教授「请求帮助」条目：原稿标为未实现）
+            // ① 第 62 轮：室内「请求支援」绿色边框立式立牌已按截图反馈删除，场景中不得再残留
             var sign = GameObject.Find("HelpRequestSign");
-            Check("第56轮：场景存在「请求支援」呼叫牌", sign != null);
-            if (sign != null)
+            Check("第62轮：室内请求支援立式立牌已删除", sign == null);
+            if (sign == null)
             {
-                var help = sign.GetComponent<HelpRequestPoint>();
-                Check("第56轮：呼叫牌挂了 HelpRequestPoint", help != null);
-                if (help != null)
-                {
-                    Check("第56轮：呼叫牌已绑定牌面（牌面可按下变色）", help.plate != null);
-                    Check("第56轮：呼叫牌已绑定文字（运行时按语言刷新）", help.wallText != null);
-                    Check("第56轮：呼叫牌判定距离 1.8 m / 注视 0.9 s",
-                        Mathf.Approximately(help.engageDistance, 1.8f)
-                        && Mathf.Approximately(help.dwellSeconds, 0.9f));
-                    Check("第56轮：呼叫牌初始未触发", !help.Triggered);
-                }
-                Check("第56轮：呼叫牌立在纸张区分叉旁（不挡两条路线）",
-                    Vector2.Distance(new Vector2(sign.transform.position.x, sign.transform.position.z),
-                                     new Vector2(-3.10f, -2.30f)) < 0.05f);
+                var residual = UnityEngine.Object.FindFirstObjectByType<HelpRequestPoint>(FindObjectsInactive.Include);
+                Check("第62轮：无残留 HelpRequestPoint 接线", residual == null);
             }
 
             // ② 请求支援的记账链：RequestHelp → HelpRequested / 行为日志 / 事后反馈

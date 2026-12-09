@@ -1,16 +1,14 @@
 * text=auto
-
 *.cs text diff=csharp
 *.json text
 *.asmdef text
 *.meta text eol=lf
-*.unity text eol=lf
+*.unity filter=lfs diff=lfs merge=lfs -text
 *.prefab text eol=lf
 *.mat text eol=lf
 *.asset text eol=lf
 *.shader text eol=lf
 *.hlsl text eol=lf
-
 *.psd filter=lfs diff=lfs merge=lfs -text
 *.psb filter=lfs diff=lfs merge=lfs -text
 *.blend filter=lfs diff=lfs merge=lfs -text

@@ -144,6 +144,14 @@ namespace FireSafety
                 CaptureExistingDoor();
                 if (_openT < 0f && !IsOpen) _openT = 0f;
             }
+            else if (_panel != null)
+            {
+                // 自建滑门：玩家主动开门时把门板上滑到位（与 Unlock() 提升量一致），
+                // 否则未复用真实门的出口会一直停在关门视觉、IsOpen 恒为 false。
+                var lp = _panel.localPosition;
+                _panel.localPosition = new Vector3(lp.x, lp.y + doorHeight * 0.92f, lp.z);
+                IsOpen = true;
+            }
             return true;
         }
 
