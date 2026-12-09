@@ -120,6 +120,9 @@ namespace FireSafety.EditorTools
             // 5.8c 第 66 轮：清除挡道的访客椅 / 新区遗留椅，保证两条逃生路线净空
             ClearR66VisitorChairs();
 
+            // 5.8d 第 67 轮：补齐北侧新区照明（顶灯 / 台灯 / 落地灯 / 壁灯），暖白光分层照亮房间
+            SetupRound67WingLighting();
+
             // 5.9 门外开阔场地：安全出口门背后不再是一条封死的窄走廊
             SetupOutdoorPlaza();
 
@@ -4513,6 +4516,20 @@ namespace FireSafety.EditorTools
                 leafB.transform.SetParent(null, true);
                 leafB.transform.position = new Vector3(3.60f, 0f, 9.60f);
                 leafB.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+
+                // 第 67 轮：按东门（安全出口①）1:1 对齐——克隆体绕 180° 后门板相对铰链横向偏移。
+                // 根节点保留在门洞中线 x=3.60、北墙 z=9.60（铰链支点与自检口径一致），
+                // 仅把门板子对象整体平移，使渲染包围盒中心对齐到门洞中线。
+                var rbLeaf = leafB.GetComponentsInChildren<Renderer>(true);
+                if (rbLeaf.Length > 0)
+                {
+                    var lb = rbLeaf[0].bounds;
+                    for (int i = 1; i < rbLeaf.Length; i++) lb.Encapsulate(rbLeaf[i].bounds);
+                    var lc = lb.center;
+                    Vector3 shift = new Vector3(3.60f - lc.x, 0f, 9.60f - lc.z);
+                    foreach (Transform ch in leafB.transform) ch.position += shift;
+                }
+
                 // 北门朝北朝向室外，铰链开向与东门镜像（+95°）
                 doorBComp.existingDoorRoot = leafB.transform;
                 doorBComp.existingOpenAngle = 95f;
@@ -4879,6 +4896,140 @@ namespace FireSafety.EditorTools
                 removed++;
             }
             Debug.Log($"[Setup] ✔ 第 66 轮：清理走道 / 大厅访客椅 {removed} 把，保障대피로净空。");
+        }
+
+        // 5.8d 第 67 轮：北侧新区（z 4.0~9.6）原本只有门灯与室外广场灯，室内整体偏暗。
+        // 按「顶灯照亮房间、台灯/落地灯/壁灯补光」分层补齐：吸顶灯（顶灯）+ 工位台灯 + 茶水间落地灯 + 墙面壁灯。
+        // 光源统一为暖白光、无阴影；灯体造型与旧室吸顶灯保持同一套材质口径。
+        static void SetupRound67WingLighting()
+        {
+            var root = GameObject.Find("WingLighting");
+            if (root == null)
+            {
+                root = new GameObject("WingLighting");
+                root.transform.position = Vector3.zero;
+                root.transform.rotation = Quaternion.identity;
+                root.transform.localScale = Vector3.one;
+            }
+
+            var shadeMat = EnsureSetupMaterial("Assets/Materials/WingLampShadeMat.mat",
+                new Color(1f, 0.96f, 0.88f), 0.6f, emission: new Color(1f, 0.92f, 0.78f) * 1.2f);
+            var bodyMat = EnsureSetupMaterial("Assets/Materials/WingLampBodyMat.mat",
+                new Color(0.24f, 0.23f, 0.21f), 0.45f);
+
+            Color warmWhite = new Color(1f, 0.94f, 0.84f);
+
+            // ① 顶灯：三工位正上方各一盏吸顶灯 + 一盏覆盖茶水间，范围 6 m，暖白 1.1
+            var ceilingPts = new[]
+            {
+                new Vector3(-4.75f, 2.92f, 6.60f),
+                new Vector3(0.00f, 2.92f, 6.60f),
+                new Vector3(4.75f, 2.92f, 6.60f),
+                new Vector3(4.20f, 2.92f, 8.70f)
+            };
+            for (int i = 0; i < ceilingPts.Length; i++)
+            {
+                Transform disc = root.transform.Find("WingCeiling_" + (i + 1));
+                if (disc == null)
+                {
+                    var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    go.name = "WingCeiling_" + (i + 1);
+                    var c = go.GetComponent<Collider>();
+                    if (c != null) UnityEngine.Object.DestroyImmediate(c);
+                    disc = go.transform;
+                    disc.SetParent(root.transform, false);
+                }
+                disc.position = ceilingPts[i];
+                disc.localScale = new Vector3(0.30f, 0.015f, 0.30f);
+                var mr = disc.GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = shadeMat;
+                AddPointLight(disc, "WingCeilingLight_" + (i + 1), warmWhite, 1.1f, 6.0f, -0.02f);
+            }
+
+            // ② 工位台灯：桌面右侧小台灯（底座 + 灯杆 + 灯头），暖白 0.45、范围 3 m，补桌面照度
+            float[] podXs = { -4.75f, 0.00f, 4.75f };
+            for (int i = 0; i < podXs.Length; i++)
+            {
+                Transform desk = root.transform.Find("WingDeskLamp_" + (i + 1));
+                if (desk == null)
+                {
+                    var go = new GameObject("WingDeskLamp_" + (i + 1));
+                    desk = go.transform;
+                    desk.SetParent(root.transform, false);
+                }
+                desk.position = new Vector3(podXs[i] + 0.90f, 0f, 6.60f);
+                desk.localRotation = Quaternion.identity;
+                desk.localScale = Vector3.one;
+                Boxing(desk, "Base", new Vector3(0f, 0.03f, 0f), new Vector3(0.18f, 0.06f, 0.18f), bodyMat, false);
+                Boxing(desk, "Stem", new Vector3(0f, 0.26f, 0f), new Vector3(0.05f, 0.44f, 0.05f), bodyMat, false);
+                Boxing(desk, "Head", new Vector3(0f, 0.50f, 0f), new Vector3(0.22f, 0.10f, 0.22f), shadeMat, false);
+                AddPointLight(desk, "DeskLight", warmWhite, 0.45f, 3.0f, 0.50f);
+            }
+
+            // ③ 茶水间落地灯：角落立柱 + 灯头，暖白 0.5、范围 3.5 m
+            Transform floor = root.transform.Find("WingFloorLamp");
+            if (floor == null)
+            {
+                var go = new GameObject("WingFloorLamp");
+                floor = go.transform;
+                floor.SetParent(root.transform, false);
+            }
+            floor.position = new Vector3(2.20f, 0f, 8.70f);
+            floor.localRotation = Quaternion.identity;
+            floor.localScale = Vector3.one;
+            Boxing(floor, "Post", new Vector3(0f, 0.75f, 0f), new Vector3(0.10f, 1.50f, 0.10f), bodyMat, false);
+            Boxing(floor, "Head", new Vector3(0f, 1.52f, 0f), new Vector3(0.30f, 0.18f, 0.30f), shadeMat, false);
+            AddPointLight(floor, "FloorLight", warmWhite, 0.5f, 3.5f, 1.50f);
+
+            // ④ 壁灯：东西墙各两盏贴墙发光灯座，暖白 0.5、范围 4 m，消除墙角暗区
+            var sconcePts = new[]
+            {
+                new Vector3(-6.65f, 2.15f, 5.40f),
+                new Vector3(-6.65f, 2.15f, 8.20f),
+                new Vector3(7.15f, 2.15f, 5.40f),
+                new Vector3(7.15f, 2.15f, 8.20f)
+            };
+            for (int i = 0; i < sconcePts.Length; i++)
+            {
+                Transform sconce = root.transform.Find("WingSconce_" + (i + 1));
+                if (sconce == null)
+                {
+                    var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    go.name = "WingSconce_" + (i + 1);
+                    var c = go.GetComponent<Collider>();
+                    if (c != null) UnityEngine.Object.DestroyImmediate(c);
+                    sconce = go.transform;
+                    sconce.SetParent(root.transform, false);
+                }
+                sconce.position = sconcePts[i];
+                sconce.localScale = new Vector3(0.12f, 0.30f, 0.12f);
+                var mr = sconce.GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = shadeMat;
+                AddPointLight(sconce, "SconceLight", warmWhite, 0.5f, 4.0f, 0f);
+            }
+
+            Debug.Log("[Setup] ✔ 第 67 轮：新区照明补齐（吸顶灯 4 / 工位台灯 3 / 落地灯 1 / 壁灯 4），暖白光分层照亮房间。");
+        }
+
+        static void AddPointLight(Transform parent, string lightName, Color color,
+            float intensity, float range, float localY)
+        {
+            Transform lightT = parent.Find(lightName);
+            if (lightT == null)
+            {
+                var lgo = new GameObject(lightName);
+                lgo.transform.SetParent(parent, false);
+                lightT = lgo.transform;
+            }
+            lightT.localPosition = new Vector3(0f, localY, 0f);
+            var lamp = lightT.GetComponent<Light>();
+            if (lamp == null) lamp = lightT.gameObject.AddComponent<Light>();
+            lamp.type = LightType.Point;
+            lamp.color = color;
+            lamp.intensity = intensity;
+            lamp.range = range;
+            lamp.shadows = LightShadows.None;
+            lamp.enabled = true;
         }
 
         static Transform[] MakeAnchors(Transform parent, string prefix, Vector3[] pts)
