@@ -14,6 +14,13 @@ namespace FireSafety
     public class ExitDoor : MonoBehaviour
     {
         public static ExitDoor Instance { get; private set; }
+        /// <summary>第 59 轮：场景内全部安全出口（东侧 + 南侧），供出口统筹组件遍历。</summary>
+        public static System.Collections.Generic.List<ExitDoor> All { get; } = new System.Collections.Generic.List<ExitDoor>();
+
+        [Header("出口编号 / 文案")]
+        [Tooltip("0 = 东侧主出口；1 = 南侧备用出口")]
+        public int exitIndex = 0;
+        public string exitLabel = "安全出口";
 
         [Header("尺寸")]
         public float doorWidth = 1.5f;
@@ -64,14 +71,15 @@ namespace FireSafety
 
         private void Awake()
         {
-            if (Instance != null && Instance != this) { Destroy(this); return; }
-            Instance = this;
+            if (Instance == null) Instance = this;
+            if (!All.Contains(this)) All.Add(this);
             Build();
             CaptureExistingDoor();
         }
 
         private void OnDestroy()
         {
+            All.Remove(this);
             if (Instance == this) Instance = null;
         }
 

@@ -87,6 +87,8 @@ namespace FireSafety.EditorTools
             TestRound57Changes();
             Debug.Log("[TEST] >> 第58轮 저자세 대피（연기층 아래）/ 소화기 배치 적합성（NFTC 101 20 m）");
             TestRound58Changes();
+            Debug.Log("[TEST] >> 第59轮 第二出口 + 南侧平台 / 双出口走廊 / 路线牌弹窗");
+            TestRound59Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -3114,6 +3116,100 @@ namespace FireSafety.EditorTools
                 Check("第58轮：超出 20 m 的点会被判为不合格（负向用例）",
                     !farOk && farWorst > 20f, "worst=" + farWorst.ToString("0.0") + " m");
             }
+        }
+
+        static void TestRound59Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 两个安全出口：东侧主出口 + 南侧备用出口
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第59轮：场景内存在 2 个安全出口", exits != null && exits.Length == 2,
+                "count=" + (exits == null ? -1 : exits.Length));
+            ExitDoor exitA = null, exitB = null;
+            foreach (var d in exits)
+            {
+                if (d.exitIndex == 0) exitA = d;
+                else if (d.exitIndex == 1) exitB = d;
+            }
+            Check("第59轮：东侧主出口在 (5.25, 1.02)",
+                exitA != null && Vector2.Distance(
+                    new Vector2(exitA.transform.position.x, exitA.transform.position.z),
+                    new Vector2(5.25f, 1.02f)) < 0.3f,
+                exitA != null ? exitA.transform.position.ToString("F2") : "null");
+            Check("第59轮：南侧备用出口在 (-1.50, -7.85)",
+                exitB != null && Vector2.Distance(
+                    new Vector2(exitB.transform.position.x, exitB.transform.position.z),
+                    new Vector2(-1.50f, -7.85f)) < 0.3f,
+                exitB != null ? exitB.transform.position.ToString("F2") : "null");
+            Check("第59轮：备用出口朝向室内（forward +Z）",
+                exitB != null && Mathf.Abs(exitB.transform.eulerAngles.y) < 10f);
+
+            // ② 出口统筹 + 双集合平台
+            var hub = UnityEngine.Object.FindFirstObjectByType<ExitHub>(FindObjectsInactive.Include);
+            Check("第59轮：ExitHub 已装配", hub != null);
+            if (hub != null)
+            {
+                Check("第59轮：登记两个集合平台",
+                    hub.assemblyPoints != null && hub.assemblyPoints.Count == 2,
+                    "count=" + (hub.assemblyPoints == null ? 0 : hub.assemblyPoints.Count));
+                hub.UnlockAll();
+                Check("第59轮：UnlockAll 解锁两个出口",
+                    (exitA == null || exitA.IsUnlocked) && (exitB == null || exitB.IsUnlocked));
+                bool nearA = hub.IsNearAssembly(new Vector3(9.20f, 0f, 0f), out float dA);
+                bool nearB = hub.IsNearAssembly(new Vector3(-1.50f, 0f, -10.20f), out float dB);
+                Check("第59轮：东侧圆盘判为集合点", nearA, dA.ToString("0.00"));
+                Check("第59轮：南侧圆盘判为集合点", nearB, dB.ToString("0.00"));
+                bool far = hub.IsNearAssembly(new Vector3(0f, 0f, 4f), out float dFar);
+                Check("第59轮：房间中央不在任一集合半径内（负向）", !far, dFar.ToString("0.00"));
+            }
+
+            // ③ 三情景：出口 B 两条备用走廊 + 状态牌
+            var route = UnityEngine.Object.FindFirstObjectByType<PaperRouteScenario>(FindObjectsInactive.Include);
+            Check("第59轮：路线导演存在", route != null && route.routeSets != null);
+            if (route != null && route.routeSets != null)
+            {
+                int okSets = 0;
+                foreach (var s in route.routeSets)
+                {
+                    if (s == null) continue;
+                    bool cOk = s.routeCAnchors != null && s.routeCAnchors.Length >= 3;
+                    bool dOk = s.routeDAnchors != null && s.routeDAnchors.Length >= 3;
+                    bool signOk = s.signC != null && s.signD != null;
+                    bool exitOk = s.exitIndexB == 1;
+                    if (cOk && dOk && signOk && exitOk) okSets++;
+                    Check("第59轮：" + s.scenarioKey + " 备用走廊 C/D 已装配",
+                        cOk && dOk && signOk && exitOk,
+                        "C=" + (s.routeCAnchors == null ? 0 : s.routeCAnchors.Length)
+                        + " D=" + (s.routeDAnchors == null ? 0 : s.routeDAnchors.Length));
+                }
+                Check("第59轮：三个情景都配齐备用走廊", okSets == 3, "ok=" + okSets);
+
+                // ④ 路线牌弹窗化
+                int popupCount = 0, popupTotal = 0;
+                foreach (var s in route.routeSets)
+                {
+                    if (s == null) continue;
+                    var signs = new[] { s.signA, s.signB, s.signC, s.signD };
+                    foreach (var sign in signs)
+                    {
+                        if (sign == null) continue;
+                        popupTotal++;
+                        var pop = sign.GetComponent<SignPopup>();
+                        if (pop != null && !string.IsNullOrEmpty(pop.title) && !string.IsNullOrEmpty(pop.body))
+                            popupCount++;
+                    }
+                }
+                Check("第59轮：路线牌均挂弹窗组件且文案非空",
+                    popupTotal > 0 && popupCount == popupTotal, popupCount + "/" + popupTotal);
+            }
+
+            // ⑤ 南侧平台构件
+            var plazaB = GameObject.Find("OutdoorPlazaB");
+            Check("第59轮：南侧集合平台已搭建", plazaB != null && plazaB.transform.Find("PlazaBRing") != null);
         }
 
         static void TestRound56Changes()

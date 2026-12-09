@@ -44,6 +44,7 @@ namespace FireSafety
         public DrillScenario scenario;
         public PlayerVitals vitals;
         public ExitDoor exitDoor;
+        public ExitHub hub;
         public AlarmCallButton alarmButton;
         public FireAlarm fireAlarm;
         public PreTrainingQuiz preTraining;
@@ -162,6 +163,7 @@ namespace FireSafety
             if (scenario == null) scenario = FindObjectOfType<DrillScenario>();
             if (vitals == null) vitals = FindObjectOfType<PlayerVitals>();
             if (exitDoor == null) exitDoor = FindObjectOfType<ExitDoor>();
+            if (hub == null) hub = FindObjectOfType<ExitHub>();
             if (alarmButton == null) alarmButton = FindObjectOfType<AlarmCallButton>();
             if (fireAlarm == null) fireAlarm = FindObjectOfType<FireAlarm>();
             if (preTraining == null) preTraining = FindObjectOfType<PreTrainingQuiz>();
@@ -347,7 +349,11 @@ namespace FireSafety
                 if (!_evacuated)
                 {
                     _evacuated = true;
-                    if (unlockOnEvacuate && exitDoor != null && !exitDoor.IsUnlocked) exitDoor.Unlock();
+                    if (unlockOnEvacuate)
+                    {
+                        if (hub != null) hub.UnlockAll();
+                        else if (exitDoor != null && !exitDoor.IsUnlocked) exitDoor.Unlock();
+                    }
                 }
                 if (CheckAssembly())
                 {
@@ -487,14 +493,22 @@ namespace FireSafety
             return Vector2.Distance(new Vector2(p.x, p.z), new Vector2(aim.x, aim.z));
         }
 
-        /// <summary>玩家是否已经走到安全出口附近（用于区分「去灭火」与「直接疏散」）。</summary>
+        /// <summary>玩家是否已经走到任一安全出口附近（用于区分「去灭火」与「直接疏散」）。</summary>
         public bool PlayerNearExit()
         {
             var cam = Camera.main;
-            if (cam == null || exitDoor == null) return false;
+            if (cam == null) return false;
             Vector3 p = cam.transform.position;
-            Vector3 d = exitDoor.transform.position;
-            return Vector2.Distance(new Vector2(p.x, p.z), new Vector2(d.x, d.z)) <= directEvacuateExitDistance;
+            if (hub != null)
+            {
+                var nearest = hub.NearestExit(p);
+                if (nearest == null) return false;
+                Vector3 d = nearest.transform.position;
+                return Vector2.Distance(new Vector2(p.x, p.z), new Vector2(d.x, d.z)) <= directEvacuateExitDistance;
+            }
+            if (exitDoor == null) return false;
+            Vector3 dd = exitDoor.transform.position;
+            return Vector2.Distance(new Vector2(p.x, p.z), new Vector2(dd.x, dd.z)) <= directEvacuateExitDistance;
         }
 
         /// <summary>进入疏散：解锁出口、给出一次提示、记入行为日志。dangering=true 时文案强调危险增加。</summary>
@@ -504,7 +518,11 @@ namespace FireSafety
             CurrentStage = Stage.Evacuating;
             EvacuationReason = reason;
             if (!string.IsNullOrEmpty(reason)) Log("⑥ " + reason);
-            if (unlockOnEvacuate && exitDoor != null && !exitDoor.IsUnlocked) exitDoor.Unlock();
+            if (unlockOnEvacuate)
+            {
+                if (hub != null) hub.UnlockAll();
+                else if (exitDoor != null && !exitDoor.IsUnlocked) exitDoor.Unlock();
+            }
             if (!_evacuateToast || danger)
             {
                 _evacuateToast = true;
@@ -527,6 +545,15 @@ namespace FireSafety
             var cam = Camera.main;
             if (cam == null) return false;
             Vector3 p = cam.transform.position;
+
+            // 第 59 轮：两个集合平台（东侧 / 南侧）任一到达即算安全；任一出口解锁即可通关。
+            if (hub != null)
+            {
+                if (!hub.IsNearAssembly(p, out float nearestHub)) return false;
+                if (!hub.AnyUnlocked) return false;
+                return true;
+            }
+
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(assemblyPoint.x, assemblyPoint.z));
             if (d > assemblyRadius) return false;
             if (exitDoor != null && !exitDoor.IsUnlocked) return false;

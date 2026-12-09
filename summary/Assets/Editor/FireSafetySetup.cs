@@ -149,6 +149,9 @@ namespace FireSafety.EditorTools
             // 11.7 第 58 轮：저자세 대피（연기층 아래 맑은 공기）+ 소화기 배치 적합성（NFTC 101 20 m）
             SetupRound58();
 
+            // 11.8 第 59 轮：第二安全出口 + 南侧集合平台、双出口各两条走廊、路线牌弹窗化
+            SetupRound59();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -4436,6 +4439,296 @@ namespace FireSafety.EditorTools
 
             Debug.Log("[Setup] ✔ 第 58 轮：烟层底面 1.15 m（" + zones + " 个烟区），低姿烟雾伤害 10 s→25 s，"
                       + "소화기 적합성 HUD=" + (comp != null ? comp.name : "missing"));
+        }
+
+        // ------------------------------------------------------------
+        // 第 59 轮：第二安全出口 + 南侧集合平台、双出口各两条走廊、路线牌弹窗化
+        // ------------------------------------------------------------
+        static void SetupRound59()
+        {
+            // ① 出口统筹组件
+            var hubGo = GameObject.Find("ExitHubManager");
+            if (hubGo == null) hubGo = new GameObject("ExitHubManager");
+            var hub = hubGo.GetComponent<ExitHub>();
+            if (hub == null) hub = hubGo.AddComponent<ExitHub>();
+
+            // ② 南侧备用出口门（自建基本体，不复用真实门；forward +Z 朝室内）
+            var doorB = GameObject.Find("ExitDoorB");
+            if (doorB == null) doorB = new GameObject("ExitDoorB");
+            doorB.transform.position = new Vector3(-1.50f, 0f, -7.85f);
+            doorB.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
+            var doorBComp = doorB.GetComponent<ExitDoor>();
+            if (doorBComp == null) doorBComp = doorB.AddComponent<ExitDoor>();
+            doorBComp.exitIndex = 1;
+            doorBComp.exitLabel = "南侧备用出口";
+            doorBComp.signText = "安全出口 ②";
+            doorBComp.signHeight = 2.42f;
+            doorBComp.enterDistance = 0.9f;
+
+            var lampB = doorB.transform.Find("ExitDoorBLamp");
+            if (lampB == null)
+            {
+                lampB = new GameObject("ExitDoorBLamp").transform;
+                lampB.SetParent(doorB.transform, false);
+            }
+            lampB.localPosition = new Vector3(0f, 2.30f, 0.30f);
+            var lamp = lampB.GetComponent<Light>();
+            if (lamp == null) lamp = lampB.gameObject.AddComponent<Light>();
+            lamp.type = LightType.Point;
+            lamp.color = new Color(1f, 0.90f, 0.72f);
+            lamp.intensity = 1.8f;
+            lamp.range = 4.2f;
+            lamp.shadows = LightShadows.None;
+
+            hub.exitB = doorBComp;
+            var doorA = GameObject.Find("ExitDoor");
+            if (doorA != null)
+            {
+                var a = doorA.GetComponent<ExitDoor>();
+                if (a != null) { a.exitIndex = 0; hub.exitA = a; }
+            }
+
+            // ③ 南侧集合平台（与东侧平台内容一致：地面 + 三面矮墙 + 圆盘 + 立牌 + 灯 + 花箱）
+            BuildSouthPlaza();
+
+            // ④ 备用走廊锚点 / 状态牌 / 地面虚线，并写回路线表
+            var route = GameObject.Find("PaperRouteScenario")?.GetComponent<PaperRouteScenario>();
+            if (route == null)
+            {
+                Debug.LogWarning("[Setup] 第59轮：找不到 PaperRouteScenario，跳过走廊装配");
+                return;
+            }
+            var anchors = GameObject.Find("RouteAnchors57");
+            if (anchors == null) anchors = new GameObject("RouteAnchors57");
+            ApplyExitBCorridors(route, anchors.transform);
+
+            // ⑤ 路线牌 / 知识牌弹窗化
+            AttachSignPopups(route);
+
+            // 流程与箭头挂上出口统筹
+            var flow = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>();
+            if (flow != null) flow.hub = hub;
+            var stageTwo = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>();
+            if (stageTwo != null) stageTwo.hub = hub;
+            route.hub = hub;
+
+            EditorUtility.SetDirty(route);
+            Debug.Log("[Setup] ✔ 第 59 轮：南侧备用出口 + 集合平台（圆盘 -1.50/-10.20），双出口走廊，路线牌弹窗化");
+        }
+
+        static void BuildSouthPlaza()
+        {
+            var root = GameObject.Find("OutdoorPlazaB");
+            if (root == null) root = new GameObject("OutdoorPlazaB");
+            root.transform.position = Vector3.zero;
+            root.transform.rotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            const float cx = -1.50f, cz = -10.00f, w = 5.00f, d = 4.00f;
+            var groundMat = EnsureSetupMaterial("Assets/Materials/PlazaGroundMat.mat",
+                new Color(0.46f, 0.47f, 0.45f), 0.06f);
+            var lowWallMat = EnsureSetupMaterial("Assets/Materials/PlazaFenceMat.mat",
+                new Color(0.70f, 0.69f, 0.66f), 0.08f);
+            var yellowMat = EnsureSetupMaterial("Assets/Materials/PlazaMarkMat.mat",
+                new Color(0.92f, 0.78f, 0.16f), 0.20f, new Color(0.30f, 0.24f, 0.02f));
+            var greenMat = EnsureSetupMaterial("Assets/Materials/PlazaSignMat.mat",
+                new Color(0.10f, 0.48f, 0.24f), 0.20f, new Color(0.12f, 0.42f, 0.18f));
+
+            Boxing(root.transform, "PlazaBGround", new Vector3(cx, -0.05f, cz), new Vector3(w, 0.10f, d), groundMat, true);
+            Boxing(root.transform, "PlazaBFence_South", new Vector3(cx, 0.55f, cz - d * 0.5f + 0.05f), new Vector3(w, 1.10f, 0.10f), lowWallMat, true);
+            Boxing(root.transform, "PlazaBFence_West", new Vector3(cx - w * 0.5f + 0.05f, 0.55f, cz), new Vector3(0.10f, 1.10f, d), lowWallMat, true);
+            Boxing(root.transform, "PlazaBFence_East", new Vector3(cx + w * 0.5f - 0.05f, 0.55f, cz), new Vector3(0.10f, 1.10f, d), lowWallMat, true);
+
+            Transform ring = root.transform.Find("PlazaBRing");
+            if (ring != null && (ring.GetComponent<MeshFilter>() == null || ring.GetComponent<MeshFilter>().sharedMesh == null))
+                UnityEngine.Object.DestroyImmediate(ring.gameObject);
+            if (ring == null)
+            {
+                var rg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                rg.name = "PlazaBRing";
+                ring = rg.transform;
+                ring.SetParent(root.transform, false);
+                var rc = rg.GetComponent<Collider>();
+                if (rc != null) UnityEngine.Object.DestroyImmediate(rc);
+            }
+            ring.localPosition = new Vector3(-1.50f, 0.005f, -10.20f);
+            ring.localRotation = Quaternion.identity;
+            ring.localScale = new Vector3(2.60f, 0.005f, 2.60f);
+            var rmr = ring.GetComponent<MeshRenderer>();
+            if (rmr != null) { rmr.sharedMaterial = yellowMat; rmr.shadowCastingMode = ShadowCastingMode.Off; }
+
+            Boxing(root.transform, "PlazaBSign", new Vector3(-0.30f, 1.05f, -11.55f), new Vector3(0.06f, 1.80f, 1.20f), greenMat, true);
+            Boxing(root.transform, "PlazaBSign_POST", new Vector3(-0.30f, 0.45f, -11.55f), new Vector3(0.10f, 0.90f, 0.10f), lowWallMat, false);
+
+            for (int i = 0; i < 2; i++)
+            {
+                float lx = i == 0 ? -3.20f : 0.20f;
+                float lz = i == 0 ? -11.30f : -8.80f;
+                Boxing(root.transform, "PlazaBLampPost_" + (i + 1), new Vector3(lx, 1.60f, lz), new Vector3(0.12f, 3.20f, 0.12f), lowWallMat, false);
+                Boxing(root.transform, "PlazaBLampHead_" + (i + 1), new Vector3(lx, 3.28f, lz), new Vector3(0.34f, 0.20f, 0.34f), yellowMat, false);
+                var lightGo = root.transform.Find("PlazaBLamp_" + (i + 1));
+                if (lightGo == null)
+                {
+                    var lg = new GameObject("PlazaBLamp_" + (i + 1));
+                    lightGo = lg.transform;
+                    lightGo.SetParent(root.transform, false);
+                    var l = lg.AddComponent<Light>();
+                    l.type = LightType.Point;
+                    l.color = new Color(1.0f, 0.95f, 0.82f);
+                    l.intensity = 1.6f;
+                    l.range = 7.0f;
+                    l.shadows = LightShadows.None;
+                }
+                lightGo.position = new Vector3(lx, 3.05f, lz);
+            }
+
+            Boxing(root.transform, "PlazaBPlanter_1", new Vector3(-3.30f, 0.28f, -8.60f), new Vector3(0.90f, 0.55f, 0.55f), lowWallMat, true);
+            Boxing(root.transform, "PlazaBPlanter_2", new Vector3(0.40f, 0.28f, -11.40f), new Vector3(0.90f, 0.55f, 0.55f), lowWallMat, true);
+        }
+
+        static Transform[] MakeAnchors(Transform parent, string prefix, Vector3[] pts)
+        {
+            var arr = new Transform[pts.Length];
+            for (int i = 0; i < pts.Length; i++)
+                arr[i] = EnsurePaperRouteAnchor(parent, prefix + "_" + (i + 1), pts[i]);
+            return arr;
+        }
+
+        static void ApplyExitBCorridors(PaperRouteScenario route, Transform parent)
+        {
+            Vector3 doorB = new Vector3(-1.50f, 0.02f, -7.85f);
+
+            // 电气：分叉 (-2.40, 2.05)
+            var elSplit = new Vector3(-2.40f, 0.02f, 2.05f);
+            var elC = MakeAnchors(parent, "Route59Electrical_C", new[]
+            {
+                new Vector3(-3.30f, 0.02f, 1.20f), new Vector3(-3.30f, 0.02f, -0.80f),
+                new Vector3(-3.00f, 0.02f, -3.40f), new Vector3(-2.40f, 0.02f, -5.60f),
+                new Vector3(-1.80f, 0.02f, -7.00f)
+            });
+            var elD = MakeAnchors(parent, "Route59Electrical_D", new[]
+            {
+                new Vector3(-0.90f, 0.02f, 1.50f), new Vector3(-0.60f, 0.02f, 0.20f),
+                new Vector3(-0.80f, 0.02f, -2.60f), new Vector3(-0.60f, 0.02f, -5.00f),
+                new Vector3(-1.10f, 0.02f, -7.00f)
+            });
+            var elSignC = BuildPaperRouteSign("Route59Sign_Electrical_C", new Vector3(-3.60f, 0f, -4.60f), 0f,
+                new Color(0.10f, 0.82f, 0.96f), "备用走廊 · 西线");
+            var elSignD = BuildPaperRouteSign("Route59Sign_Electrical_D", new Vector3(-0.30f, 0f, -4.60f), 0f,
+                new Color(0.30f, 0.82f, 0.55f), "备用走廊 · 中线");
+            BuildPaperRouteDashes("Route59Line_Electrical_C", DashLine(elSplit, elC, doorB),
+                new Color(0.10f, 0.82f, 0.96f), "Route59ElectricalLineC");
+            BuildPaperRouteDashes("Route59Line_Electrical_D", DashLine(elSplit, elD, doorB),
+                new Color(0.30f, 0.82f, 0.55f), "Route59ElectricalLineD");
+
+            // 茶水间：分叉 (3.30, -1.30)
+            var panSplit = new Vector3(3.30f, 0.02f, -1.30f);
+            var panC = MakeAnchors(parent, "Route59Pantry_C", new[]
+            {
+                new Vector3(1.20f, 0.02f, -1.60f), new Vector3(-0.80f, 0.02f, -2.20f),
+                new Vector3(-1.20f, 0.02f, -4.20f), new Vector3(-1.30f, 0.02f, -6.20f)
+            });
+            var panD = MakeAnchors(parent, "Route59Pantry_D", new[]
+            {
+                new Vector3(2.60f, 0.02f, -2.30f), new Vector3(1.20f, 0.02f, -3.40f),
+                new Vector3(0.20f, 0.02f, -5.20f), new Vector3(-0.60f, 0.02f, -6.90f)
+            });
+            var panSignC = BuildPaperRouteSign("Route59Sign_Pantry_C", new Vector3(-1.90f, 0f, -3.20f), 0f,
+                new Color(0.10f, 0.82f, 0.96f), "备用走廊 · 西线");
+            var panSignD = BuildPaperRouteSign("Route59Sign_Pantry_D", new Vector3(0.60f, 0f, -3.60f), 0f,
+                new Color(0.30f, 0.82f, 0.55f), "备用走廊 · 东线");
+            BuildPaperRouteDashes("Route59Line_Pantry_C", DashLine(panSplit, panC, doorB),
+                new Color(0.10f, 0.82f, 0.96f), "Route59PantryLineC");
+            BuildPaperRouteDashes("Route59Line_Pantry_D", DashLine(panSplit, panD, doorB),
+                new Color(0.30f, 0.82f, 0.55f), "Route59PantryLineD");
+
+            // 纸张：分叉 (-2.40, -2.55)
+            var papSplit = new Vector3(-2.40f, 0.02f, -2.55f);
+            var papC = MakeAnchors(parent, "Route59Paper_C", new[]
+            {
+                new Vector3(-3.30f, 0.02f, -1.40f), new Vector3(-3.20f, 0.02f, -3.40f),
+                new Vector3(-2.60f, 0.02f, -5.40f), new Vector3(-1.90f, 0.02f, -7.00f)
+            });
+            var papD = MakeAnchors(parent, "Route59Paper_D", new[]
+            {
+                new Vector3(-0.90f, 0.02f, -1.80f), new Vector3(-0.50f, 0.02f, -3.60f),
+                new Vector3(-0.80f, 0.02f, -5.60f), new Vector3(-1.20f, 0.02f, -7.00f)
+            });
+            var papSignC = BuildPaperRouteSign("Route59Sign_Paper_C", new Vector3(-3.60f, 0f, -3.60f), 0f,
+                new Color(0.10f, 0.82f, 0.96f), "备用走廊 · 西线");
+            var papSignD = BuildPaperRouteSign("Route59Sign_Paper_D", new Vector3(-0.30f, 0f, -3.80f), 0f,
+                new Color(0.30f, 0.82f, 0.55f), "备用走廊 · 中线");
+            BuildPaperRouteDashes("Route59Line_Paper_C", DashLine(papSplit, papC, doorB),
+                new Color(0.10f, 0.82f, 0.96f), "Route59PaperLineC");
+            BuildPaperRouteDashes("Route59Line_Paper_D", DashLine(papSplit, papD, doorB),
+                new Color(0.30f, 0.82f, 0.55f), "Route59PaperLineD");
+
+            foreach (var s in route.routeSets)
+            {
+                if (s == null || string.IsNullOrEmpty(s.scenarioKey)) continue;
+                if (s.scenarioKey.Contains("电气"))
+                {
+                    s.routeCAnchors = elC; s.routeDAnchors = elD; s.signC = elSignC; s.signD = elSignD;
+                    s.exitIndexB = 1; s.headC = "备用走廊 · 西线"; s.headD = "备用走廊 · 中线";
+                }
+                else if (s.scenarioKey.Contains("茶水间"))
+                {
+                    s.routeCAnchors = panC; s.routeDAnchors = panD; s.signC = panSignC; s.signD = panSignD;
+                    s.exitIndexB = 1; s.headC = "备用走廊 · 西线"; s.headD = "备用走廊 · 东线";
+                }
+                else if (s.scenarioKey.Contains("纸张"))
+                {
+                    s.routeCAnchors = papC; s.routeDAnchors = papD; s.signC = papSignC; s.signD = papSignD;
+                    s.exitIndexB = 1; s.headC = "备用走廊 · 西线"; s.headD = "备用走廊 · 中线";
+                }
+            }
+        }
+
+        static Vector3[] DashLine(Vector3 split, Transform[] anchors, Vector3 end)
+        {
+            var pts = new Vector3[anchors.Length + 2];
+            pts[0] = split;
+            for (int i = 0; i < anchors.Length; i++) pts[i + 1] = anchors[i].position;
+            pts[pts.Length - 1] = end;
+            return pts;
+        }
+
+        static Text FindBoardText(string name)
+        {
+            var go = GameObject.Find(name);
+            return go != null ? go.GetComponentInChildren<Text>() : null;
+        }
+
+        static void AttachPopup(Text sign, string title, string body)
+        {
+            if (sign == null) return;
+            var pop = sign.GetComponent<SignPopup>();
+            if (pop == null) pop = sign.gameObject.AddComponent<SignPopup>();
+            pop.title = title;
+            pop.body = body;
+            pop.openDistance = 2.0f;
+            pop.closeDistance = 3.4f;
+            pop.autoOpen = true;
+        }
+
+        static void AttachSignPopups(PaperRouteScenario route)
+        {
+            if (route.routeSets == null) return;
+            foreach (var s in route.routeSets)
+            {
+                if (s == null) continue;
+                string body = (s.fireTip ?? "") + "\n" + (s.knowledgeTip ?? "");
+                AttachPopup(s.signA, s.headA, body);
+                AttachPopup(s.signB, s.headB, body);
+                AttachPopup(s.signC, s.headC, body);
+                AttachPopup(s.signD, s.headD, body);
+            }
+            AttachPopup(FindBoardText("Route57Plaque_Electrical"), "电气火灾 · 韩国 NFTC 101",
+                "① 先断总闸再灭火\n② CO₂ 不导电、无残留，适用配电柜 / 电缆\n③ 通道与出口前禁止堆放纸箱");
+            AttachPopup(FindBoardText("Route57Plaque_Pantry"), "食用油·小家电火 · NFTC 101",
+                "① 先断电，锅盖 / 灭火毯覆盖断氧\n② 湿化学（K급）灭火器：冷却 + 皂化，禁止泼水\n③ 出口前保持 1.2 m 净宽");
+            AttachPopup(FindBoardText("PaperRouteKnowledgePlaque"), "初期灭火 · 先判断再行动",
+                "ABC 干粉 · 火焰未及顶棚才可扑救\n安全出口与楼梯前禁止堆物");
         }
 
         static Transform EnsurePaperRouteAnchor(Transform parent, string name, Vector3 pos)

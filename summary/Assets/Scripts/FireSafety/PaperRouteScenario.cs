@@ -32,6 +32,9 @@ namespace FireSafety
         [Tooltip("状态牌短标题（不含状态行）")]
         public string headA = "路线 1 · 经门直达";
         public string headB = "路线 2 · 绕行通道";
+        [Tooltip("第 59 轮：出口 B 备用走廊标题")]
+        public string headC = "备用走廊 · 西线";
+        public string headD = "备用走廊 · 中线";
 
         [Header("分叉点与两条路线的锚点（按行走顺序）")]
         public Transform splitPoint;
@@ -63,6 +66,16 @@ namespace FireSafety
         public string fireTip = "这是 A 类固体火灾，也是疏散通道上的障碍物";
         [Tooltip("韩国官方口径的一句话，进 HUD / 知识牌")]
         public string knowledgeTip = "";
+
+        [Header("第 59 轮：出口 B 的两条备用走廊（通往南侧备用出口）")]
+        public Transform[] routeCAnchors;
+        public Transform[] routeDAnchors;
+        public Text signC;
+        public Text signD;
+        [Tooltip("路线 1 / 2 通往哪个出口（0=东侧主出口，1=南侧备用出口）")]
+        public int exitIndexA = 0;
+        [Tooltip("路线 3 / 4（备用走廊）通往哪个出口")]
+        public int exitIndexB = 1;
     }
 
     public class PaperRouteScenario : MonoBehaviour
@@ -85,6 +98,7 @@ namespace FireSafety
         public GuidanceArrows arrows;
         public RoomDoor roomDoor;
         public ExitDoor exitDoor;
+        public ExitHub hub;
 
         [Header("第 57 轮：三情景路线表（电气 / 纸张 / 茶水间）")]
         [Tooltip("按 scenarioKey 匹配当前情景；纸张也在这张表里，旧字段仅作兼容兜底")]
@@ -203,6 +217,7 @@ namespace FireSafety
             if (roomDoor == null) roomDoor = RoomDoor.Instance;
             if (roomDoor == null) roomDoor = FindObjectOfType<RoomDoor>();
             if (exitDoor == null) exitDoor = FindObjectOfType<ExitDoor>(true);
+            if (hub == null) hub = FindObjectOfType<ExitHub>();
         }
 
         // ---------------- 路线表解析 ----------------
@@ -294,8 +309,38 @@ namespace FireSafety
         {
             var s = FindSet();
             if (s == null) return null;
-            return i == 0 ? s.signA : s.signB;
+            switch (i)
+            {
+                case 0: return s.signA;
+                case 1: return s.signB;
+                case 2: return s.signC;
+                default: return s.signD;
+            }
         }
+
+        /// <summary>第 59 轮：四条路线的锚点链（0/1 = 出口 A 走廊，2/3 = 出口 B 备用走廊）。</summary>
+        Transform[] AnchorsAt(int i)
+        {
+            var s = FindSet();
+            if (s == null) return null;
+            switch (i)
+            {
+                case 0: return s.routeAAnchors;
+                case 1: return s.routeBAnchors;
+                case 2: return s.routeCAnchors;
+                default: return s.routeDAnchors;
+            }
+        }
+
+        /// <summary>路线 i 通往哪个出口（0=东侧，1=南侧）。</summary>
+        public int ExitIndexForRoute(int i)
+        {
+            var s = FindSet();
+            return s == null ? 0 : (i < 2 ? s.exitIndexA : s.exitIndexB);
+        }
+
+        /// <summary>第 59 轮：当前引导指向的出口。</summary>
+        public ExitDoor TargetExit { get; private set; }
 
         /// <summary>该路线是否要穿过 door_b。</summary>
         bool RouteUsesRoomDoor(int i)
@@ -500,9 +545,14 @@ namespace FireSafety
 
             var flow = DrillFlowDirector.Instance;
             if (flow != null)
-                flow.BeginEvacuation("系统判定改走" + RouteLabel(safe) + "：" + ShortReason(), danger, false);
+                flow.BeginEvacuation("系统判定 " + BurningRouteLabel + " 受阻，改走" + RouteLabel(safe) + "：" + ShortReason(), danger, false);
 
-            ShowToast("【系统火情判定】" + DecisionText + "\n" + advice, 8f);
+            // 第 59 轮：若同一出口两条走廊都被火势压制，再提示南侧备用出口（备用走廊 C/D）。
+            string backup = "";
+            if (hub != null && hub.exitB != null)
+                backup = "\n若 " + RouteLabel(safe) + " 前方也被烟火封住，请改走南侧备用出口（备用走廊）。";
+
+            ShowToast("【系统火情判定】" + DecisionText + "\n" + advice + backup, 8f);
             Hint(advice);
         }
 
@@ -562,6 +612,7 @@ namespace FireSafety
 
         void UnlockExit(string hint)
         {
+            if (hub != null) hub.UnlockAll();
             if (stageTwo != null)
             {
                 stageTwo.OpenExitForPaperRoute(hint);
@@ -576,6 +627,8 @@ namespace FireSafety
             if (arrows == null) return;
             Vector3[] points = BuildRoutePoints(routeIndex);
             if (points == null || points.Length < 2) return;
+            // 第 59 轮：箭头终点随路线所属出口切换（东侧主出口 / 南侧备用出口）
+            if (TargetExit != null) arrows.exitTarget = TargetExit.transform;
             arrows.showAlternateExitRoute = false;
             arrows.BeginExitGuidance();
             arrows.SetForcedRoute(points);
@@ -584,7 +637,7 @@ namespace FireSafety
         Vector3[] BuildRoutePoints(int routeIndex)
         {
             var set = FindSet();
-            var anchors = set == null ? null : (routeIndex == (int)Route.Door ? set.routeAAnchors : set.routeBAnchors);
+            var anchors = AnchorsAt(routeIndex);
             int extra = anchors != null ? anchors.Length : 0;
             var points = new Vector3[extra + 2];
             Vector3 start = set != null && set.splitPoint != null ? set.splitPoint.position : transform.position;
@@ -597,10 +650,28 @@ namespace FireSafety
                 p.y = 0.02f;
                 points[i + 1] = p;
             }
-            Vector3 end = exitDoor != null ? exitDoor.transform.position : new Vector3(5.25f, 0.02f, 1.02f);
+            ExitDoor target = ExitForRoute(routeIndex);
+            TargetExit = target;
+            Vector3 end = target != null ? target.transform.position
+                : (exitDoor != null ? exitDoor.transform.position : new Vector3(5.25f, 0.02f, 1.02f));
             end.y = 0.02f;
             points[points.Length - 1] = end;
             return points;
+        }
+
+        /// <summary>按路线所属出口编号取出口门（优先 hub 登记的两个出口）。</summary>
+        ExitDoor ExitForRoute(int routeIndex)
+        {
+            int idx = ExitIndexForRoute(routeIndex);
+            if (hub != null)
+            {
+                var d = idx == 0 ? hub.exitA : hub.exitB;
+                if (d != null) return d;
+            }
+            // 兜底：场景里同编号的第一个出口
+            foreach (var d in ExitDoor.All)
+                if (d != null && d.exitIndex == idx) return d;
+            return exitDoor;
         }
 
         void ApplyFirePresentation(FireSource fire, FireStage stage)
@@ -738,8 +809,11 @@ namespace FireSafety
             var set = FindSet();
             if (set != null)
             {
-                if (set.signA != null) set.signA.gameObject.SetActive(false);
-                if (set.signB != null) set.signB.gameObject.SetActive(false);
+                for (int i = 0; i < 4; i++)
+                {
+                    var sign = SignAt(i);
+                    if (sign != null) sign.gameObject.SetActive(false);
+                }
                 return;
             }
             if (doorSignText != null) doorSignText.gameObject.SetActive(false);
@@ -750,36 +824,38 @@ namespace FireSafety
         {
             var set = FindSet();
             if (set == null) return;
-            if (set.signA != null) set.signA.gameObject.SetActive(true);
-            if (set.signB != null) set.signB.gameObject.SetActive(true);
-
-            if (set.signA != null)
+            for (int i = 0; i < 4; i++)
             {
-                set.signA.text = SignText(0);
-                set.signA.color = SignColor(0);
-            }
-            if (set.signB != null)
-            {
-                set.signB.text = SignText(1);
-                set.signB.color = SignColor(1);
+                var sign = SignAt(i);
+                if (sign == null) continue;
+                sign.gameObject.SetActive(true);
+                sign.text = SignText(i);
+                sign.color = SignColor(i);
             }
         }
 
         string SignText(int routeIndex)
         {
             var set = FindSet();
+            // 出口 B 的两条备用走廊：常态显示「畅通 · 备用线」
+            if (routeIndex >= 2)
+            {
+                string headAlt = routeIndex == 2 ? set.headC : set.headD;
+                return headAlt + "\n● 畅通 · 备用走廊 →";
+            }
             string head = set == null ? "" : (routeIndex == (int)Route.Door ? set.headA : set.headB);
             if (!RouteFireStarted) return head;
             if (routeIndex == BurningRouteIndex)
             {
                 if (RouteFireCleared) return head + "\n● 已扑灭 · 可通行";
-                return head + "\n● 起火 · " + (CurrentFireStage == FireStage.Incipient ? "初起" : "已蔓延") + "\n禁止进入";
+                return head + "\n● 起火 · " + (CurrentFireStage == FireStage.Incipient ? "初起" : "已蔓延") + "\n禁止进入 · 请绕另一侧";
             }
             return head + "\n● 畅通 · 撤离此线 →";
         }
 
         Color SignColor(int routeIndex)
         {
+            if (routeIndex >= 2) return new Color(0.30f, 0.82f, 0.55f);
             if (!RouteFireStarted) return routeIndex == (int)Route.Door
                 ? new Color(1f, 0.80f, 0.24f)
                 : new Color(0.28f, 0.86f, 0.96f);

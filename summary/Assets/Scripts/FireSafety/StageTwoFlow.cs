@@ -28,6 +28,7 @@ namespace FireSafety
         public GuidanceArrows arrows;
         public SmokeZone smoke;
         public ExitDoor exitDoor;
+        public ExitHub hub;
         public DrillCountdown countdown;
         public EndingScreen endingScreen;
         [Tooltip("留空则用 Camera.main")]
@@ -134,6 +135,7 @@ namespace FireSafety
             if (arrows == null) arrows = FindObjectOfType<GuidanceArrows>();
             if (smoke == null) smoke = FindObjectOfType<SmokeZone>(true);
             if (exitDoor == null) exitDoor = FindObjectOfType<ExitDoor>(true);
+            if (hub == null) hub = FindObjectOfType<ExitHub>();
             if (countdown == null) countdown = FindObjectOfType<DrillCountdown>();
             if (endingScreen == null) endingScreen = FindObjectOfType<EndingScreen>();
             if (hud == null) hud = FindObjectOfType<VRDrillHud>();
@@ -454,7 +456,8 @@ namespace FireSafety
             CurrentStage = Stage.ExitOpen;
             _warnedStandingAtLobby = false;
             if (smoke != null) smoke.Stop();
-            if (exitDoor != null) exitDoor.UnlockSilently();
+            if (hub != null) hub.UnlockAll();
+            else if (exitDoor != null) exitDoor.UnlockSilently();
             if (!string.IsNullOrEmpty(hint)) Hint(hint, true);
             onExitOpened?.Invoke();
             Debug.Log("[Stage2] 纸张路线：安全出口已解锁但仍关闭，等待玩家到门口右击开门。");
