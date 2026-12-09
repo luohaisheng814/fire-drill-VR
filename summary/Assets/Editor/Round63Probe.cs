@@ -1,10 +1,10 @@
-// 第 63 轮玩家视角验收：南门仿照东门克隆同一真实门扇（ExitDoorBLeaf），铰链独立开关；布局/路线/窗口折射复核。
+// 第 64 轮玩家视角验收：原南门/南广场拆除复原，北侧新区（过道→三工位→新茶水间）+ 北侧备用出口与镜像广场。
 // 覆盖：
 //   1 玻璃材质：Cull Back、关 SSR 透明反射、不写深度、直线 alpha
 //   2 两道门：编号 0/1、门洞 1.5×2.1 m、门前判定 0.9 m、双集合平台圆盘齐备
-//   3 东门/南门均挂真实门扇；南门门扇名为 ExitDoorBLeaf、带碰撞体、位于南侧门洞
-//   4 玩家在南门内侧解锁并主动开门：铰链转开到位 IsOpen / IsPassable，门扇转角 ≥30°
-//   5 东门同样可独立解锁、转开；南门门洞无墙板封堵、接驳地面带碰撞体；立式立牌已删除
+//   3 东门/北门均挂真实门扇；北门门扇名为 ExitDoorBLeaf、带碰撞体、位于北侧门洞 (3.60, 9.60)
+//   4 玩家在北门内侧解锁并主动开门：铰链转开到位 IsOpen / IsPassable，门扇转角 ≥30°
+//   5 东门同样可独立解锁、转开；原南门位置已被复原实墙封堵；北门接驳地面带碰撞体；立式立牌已删除
 //   6 三情景出生点在净空边界内且距火 ≥2 m；东墙两扇采光窗在位
 // 截图 1600×900，玩家眼高约 1.68 m，FOV 55。
 using System;
@@ -21,7 +21,7 @@ namespace FireSafety.EditorTools
     {
         const string ScenePath = "Assets/Scenes/FireSafetyOffice.unity";
         const string ShotDir = @"D:\43763\VR\summary\Logs\shots";
-        const string ReportPath = @"D:\43763\VR\summary\Logs\shots\_round63_probe.txt";
+        const string ReportPath = @"D:\43763\VR\summary\Logs\shots\_round64_probe.txt";
         const float HardTimeout = 200f;
 
         static readonly List<string> Log = new List<string>();
@@ -126,12 +126,12 @@ namespace FireSafety.EditorTools
                         Check("出口 " + d.exitIndex + " 门前判定 0.9 m",
                             Mathf.Abs(d.enterDistance - 0.9f) < 0.01f, "d=" + d.enterDistance.ToString("0.00"));
                     }
-                    Check("出口编号 0（东）/ 1（南）登记", idxA && idxB);
+                    Check("出口编号 0（东）/ 1（北）登记", idxA && idxB);
 
                     // ③ 两门真实门扇
                     Check("东侧主出口挂真实门扇", east != null && east.existingDoorRoot != null,
                         east != null && east.existingDoorRoot != null ? east.existingDoorRoot.name : "(null)");
-                    Check("南侧备用出口挂独立真实门扇 ExitDoorBLeaf",
+                    Check("北侧备用出口挂独立真实门扇 ExitDoorBLeaf",
                         south != null && south.existingDoorRoot != null
                         && south.existingDoorRoot.name == "ExitDoorBLeaf",
                         south != null && south.existingDoorRoot != null ? south.existingDoorRoot.name : "(null)");
@@ -143,11 +143,11 @@ namespace FireSafety.EditorTools
                     if (south != null && south.existingDoorRoot != null)
                     {
                         var c = south.existingDoorRoot.GetComponentInChildren<Collider>();
-                        Check("南门门扇带碰撞体", c != null && c.enabled);
+                        Check("北门门扇带碰撞体", c != null && c.enabled);
                         Vector3 lp = south.existingDoorRoot.position;
-                        bool near = Mathf.Abs(lp.x + 1.50f) < 0.10f && Mathf.Abs(lp.z + 7.85f) < 0.10f;
-                        Check("南门门扇位于南侧门洞 (-1.50, -7.85)", near, lp.ToString("F2"));
-                        Check("南门铰链开角已设定", Mathf.Abs(south.existingOpenAngle) > 30f,
+                        bool near = Mathf.Abs(lp.x - 3.60f) < 0.10f && Mathf.Abs(lp.z - 9.60f) < 0.10f;
+                        Check("北门门扇位于北侧门洞 (3.60, 9.60)", near, lp.ToString("F2"));
+                        Check("北门铰链开角已设定", Mathf.Abs(south.existingOpenAngle) > 30f,
                             "angle=" + south.existingOpenAngle.ToString("0.0"));
                     }
 
@@ -155,34 +155,34 @@ namespace FireSafety.EditorTools
                     Check("ExitHub 登记两个集合平台", hub != null && hub.assemblyPoints != null && hub.assemblyPoints.Count == 2,
                         "count=" + (hub == null || hub.assemblyPoints == null ? 0 : hub.assemblyPoints.Count));
                     Check("东侧集合圆盘存在", GameObject.Find("PlazaAssembleRing") != null);
-                    Check("南侧集合圆盘存在", GameObject.Find("PlazaBRing") != null);
+                    Check("北侧集合圆盘存在", GameObject.Find("PlazaBRing") != null);
 
                     // ④ 立式立牌删除
                     Check("室内 HelpRequestSign 立式立牌已删除", GameObject.Find("HelpRequestSign") == null);
                     var residualHelp = UnityEngine.Object.FindFirstObjectByType<HelpRequestPoint>(FindObjectsInactive.Include);
                     Check("无残留 HelpRequestPoint 接线", residualHelp == null);
 
-                    // ⑤ 南门门洞 / 接驳地面
+                    // ⑤ 复原南墙 / 北门接驳地面
                     var wallsRoot = GameObject.Find("OfficeWalls");
                     if (wallsRoot != null)
                     {
                         var legacySouth = wallsRoot.transform.Find("Wall_SouthWing");
                         Check("旧整面南墙已拆除", legacySouth == null);
                         var west = wallsRoot.transform.Find("Wall_SouthWing_West");
-                        Check("南墙西段在位", west != null);
+                        Check("复原后南墙在位", west != null);
                         if (west != null)
                         {
                             var col = west.GetComponent<Collider>();
                             bool blocked = col != null && col.enabled
                                 && col.bounds.Contains(new Vector3(-1.50f, 1.0f, -8.10f));
-                            Check("南门门洞无墙板封堵", !blocked);
+                            Check("原南门位置已被复原实墙封堵", blocked);
                         }
                     }
                     var plazaB = GameObject.Find("OutdoorPlazaB");
                     if (plazaB != null)
                     {
                         var threshold = plazaB.transform.Find("PlazaBThreshold");
-                        Check("南门接驳地面在位", threshold != null);
+                        Check("北门接驳地面在位", threshold != null);
                         if (threshold != null)
                         {
                             var tcol = threshold.GetComponent<Collider>();
@@ -222,11 +222,11 @@ namespace FireSafety.EditorTools
                     return;
                 }
 
-                // 玩家视角：站在南门内侧，解锁并主动推开南门
+                // 玩家视角：站在北门内侧（距门约 0.5 m），看向北侧备用出口
                 case 2:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.3f) return;
-                    PlacePlayer(new Vector3(-1.20f, 0f, -6.40f), new Vector3(-1.50f, 1.20f, -8.10f));
+                    PlacePlayer(new Vector3(3.60f, 0f, 9.10f), new Vector3(3.60f, 1.20f, 9.60f));
                     Next(3);
                     return;
                 }
@@ -238,7 +238,7 @@ namespace FireSafety.EditorTools
                     var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
                         FindObjectsInactive.Include, FindObjectsSortMode.None);
                     foreach (var d in exits) if (d != null && d.exitIndex == 1) south = d;
-                    Check("找到南侧备用出口 exitIndex=1", south != null);
+                    Check("找到北侧备用出口 exitIndex=1", south != null);
                     if (south != null)
                     {
                         if (south.existingDoorRoot != null)
@@ -246,7 +246,7 @@ namespace FireSafety.EditorTools
                         south.UnlockSilently();
                         bool opened = south.TryOpenByPlayer();
                         Check("玩家主动开门调用成功", opened);
-                        Check("南门已解锁", south.IsUnlocked);
+                        Check("北门已解锁", south.IsUnlocked);
                     }
                     Next(4);
                     return;
@@ -262,24 +262,24 @@ namespace FireSafety.EditorTools
                     foreach (var d in exits) if (d != null && d.exitIndex == 1) south = d;
                     if (south != null)
                     {
-                        Check("南门铰链转开到位 IsOpen", south.IsOpen);
-                        Check("南门判定可通行 IsPassable", south.IsPassable);
+                        Check("北门铰链转开到位 IsOpen", south.IsOpen);
+                        Check("北门判定可通行 IsPassable", south.IsPassable);
                         if (south.existingDoorRoot != null)
                         {
                             float ang = Quaternion.Angle(_leafBBase, south.existingDoorRoot.localRotation);
-                            Check("南门门扇绕门轴转角 ≥30°", ang >= 30f, "angle=" + ang.ToString("0.0"));
+                            Check("北门门扇绕门轴转角 ≥30°", ang >= 30f, "angle=" + ang.ToString("0.0"));
                         }
                     }
-                    ShotHere("g63_doorB.png", 55f);
+                    ShotHere("g64_doorB.png", 55f);
                     Next(5);
                     return;
                 }
 
-                // 南门望向南侧集合平台
+                // 北门望向北侧集合平台
                 case 5:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.3f) return;
-                    PlacePlayer(new Vector3(-1.50f, 0f, -7.60f), new Vector3(-1.50f, 1.10f, -10.20f));
+                    PlacePlayer(new Vector3(3.60f, 0f, 9.20f), new Vector3(3.60f, 1.10f, 11.80f));
                     Next(6);
                     return;
                 }
@@ -287,7 +287,7 @@ namespace FireSafety.EditorTools
                 case 6:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.8f) return;
-                    ShotHere("g63_south_plaza.png", 55f);
+                    ShotHere("g64_north_plaza.png", 55f);
                     Next(7);
                     return;
                 }
@@ -329,16 +329,16 @@ namespace FireSafety.EditorTools
                             Check("东门门扇绕门轴转角 ≥30°", ang >= 30f, "angle=" + ang.ToString("0.0"));
                         }
                     }
-                    ShotHere("g63_doorA.png", 55f);
+                    ShotHere("g64_doorA.png", 55f);
                     Next(9);
                     return;
                 }
 
-                // 室内整体布局概览（居中朝东）
+                // 室内整体布局概览（居中朝北，纳入新区过道/工位/茶水间）
                 case 9:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.3f) return;
-                    PlacePlayer(new Vector3(0.20f, 0f, -1.60f), new Vector3(6.00f, 1.30f, -1.00f));
+                    PlacePlayer(new Vector3(0.20f, 0f, -1.60f), new Vector3(0.20f, 1.30f, 7.00f));
                     Next(10);
                     return;
                 }
@@ -346,7 +346,7 @@ namespace FireSafety.EditorTools
                 case 10:
                 {
                     if (Time.realtimeSinceStartup - _phaseT < 0.8f) return;
-                    ShotHere("g63_layout.png", 55f);
+                    ShotHere("g64_layout.png", 55f);
                     Finish("DONE");
                     return;
                 }

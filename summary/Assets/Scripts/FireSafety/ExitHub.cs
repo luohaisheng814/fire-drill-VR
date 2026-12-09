@@ -21,7 +21,7 @@ namespace FireSafety
         public List<Vector3> assemblyPoints = new List<Vector3>
         {
             new Vector3(9.20f, 0f, 0f),      // 东侧广场圆盘
-            new Vector3(-1.50f, 0f, -10.20f) // 南侧广场圆盘（第 59 轮新增）
+            new Vector3(3.60f, 0f, 11.80f)   // 北侧备用出口广场圆盘（第 64 轮：原南门迁到北侧新区）
         };
         public float assemblyRadius = 2.4f;
 

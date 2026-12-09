@@ -1797,7 +1797,8 @@ namespace FireSafety.EditorTools
                 }
 
                 // 覆盖范围：四个缺口各自被对应墙板封住
-                // 第 62 轮：南墙在 x=-1.50 留出 1.5 m 门洞（x ∈ [-2.25, -0.75]），西侧一段封到 x=-2.25
+                // 第 64 轮：原南门及南广场整体拆除复原，南墙（Wall_SouthWing_West）恢复为整面
+                // 6.0 m 实墙（x -6.75~-0.75，z=-8.10），原南门位置不再留门洞。
                 var south = wallsRoot.transform.Find("Wall_SouthWing_West");
                 var wingE = wallsRoot.transform.Find("Wall_WingEast");
                 var lobbyS = wallsRoot.transform.Find("Wall_LobbySouth");
@@ -1805,14 +1806,14 @@ namespace FireSafety.EditorTools
                 if (south != null && south.GetComponent<MeshRenderer>() != null)
                 {
                     var b = south.GetComponent<MeshRenderer>().bounds;
-                    Check("补墙：南墙西段封住 x∈[-6.75,-2.25]、z=-8",
-                        b.min.x <= -6.70f && b.max.x <= -2.20f && b.max.z >= -8.0f,
+                    Check("补墙：复原后南墙整面封住 x∈[-6.75,-0.75]、z=-8",
+                        b.min.x <= -6.70f && b.max.x >= -0.80f && b.max.z >= -8.0f,
                         "x[" + b.min.x.ToString("F2") + "," + b.max.x.ToString("F2") + "]");
-                    // 门洞位置（x=-1.50, z=-8.10）不得再被墙板碰撞体封住
+                    // 原南门位置（x=-1.50, z=-8.10）已被实墙碰撞体封住（不再是门洞）
                     bool blockedBySouth = false;
                     var col = south.GetComponent<Collider>();
                     if (col != null && col.enabled) blockedBySouth = col.bounds.Contains(new Vector3(-1.50f, 1.0f, -8.10f));
-                    Check("补墙：南侧门洞 x=-1.50 无墙板封堵（出口可通行）", !blockedBySouth);
+                    Check("补墙：原南门位置已被复原实墙封堵（无门洞）", blockedBySouth);
                 }
                 if (wingE != null && wingE.GetComponent<MeshRenderer>() != null)
                 {
@@ -3130,7 +3131,7 @@ namespace FireSafety.EditorTools
                 "Assets/Scenes/FireSafetyOffice.unity",
                 UnityEditor.SceneManagement.OpenSceneMode.Single);
 
-            // ① 两个安全出口：东侧主出口 + 南侧备用出口
+            // ① 两个安全出口：东侧主出口 + 北侧备用出口（第 64 轮原南门迁到北侧新区）
             var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
                 FindObjectsInactive.Include, FindObjectsSortMode.None);
             Check("第59轮：场景内存在 2 个安全出口", exits != null && exits.Length == 2,
@@ -3146,13 +3147,13 @@ namespace FireSafety.EditorTools
                     new Vector2(exitA.transform.position.x, exitA.transform.position.z),
                     new Vector2(5.25f, 1.02f)) < 0.3f,
                 exitA != null ? exitA.transform.position.ToString("F2") : "null");
-            Check("第59轮：南侧备用出口在 (-1.50, -7.85)",
+            Check("第59轮：北侧备用出口在 (3.60, 9.60)",
                 exitB != null && Vector2.Distance(
                     new Vector2(exitB.transform.position.x, exitB.transform.position.z),
-                    new Vector2(-1.50f, -7.85f)) < 0.3f,
+                    new Vector2(3.60f, 9.60f)) < 0.3f,
                 exitB != null ? exitB.transform.position.ToString("F2") : "null");
-            Check("第59轮：备用出口朝向室内（forward +Z）",
-                exitB != null && Mathf.Abs(exitB.transform.eulerAngles.y) < 10f);
+            Check("第59轮：备用出口朝向室内（forward -Z，yaw 180°）",
+                exitB != null && Mathf.Abs(exitB.transform.eulerAngles.y - 180f) < 10f);
 
             // ② 出口统筹 + 双集合平台
             var hub = UnityEngine.Object.FindFirstObjectByType<ExitHub>(FindObjectsInactive.Include);
@@ -3166,9 +3167,9 @@ namespace FireSafety.EditorTools
                 Check("第59轮：UnlockAll 解锁两个出口",
                     (exitA == null || exitA.IsUnlocked) && (exitB == null || exitB.IsUnlocked));
                 bool nearA = hub.IsNearAssembly(new Vector3(9.20f, 0f, 0f), out float dA);
-                bool nearB = hub.IsNearAssembly(new Vector3(-1.50f, 0f, -10.20f), out float dB);
+                bool nearB = hub.IsNearAssembly(new Vector3(3.60f, 0f, 11.80f), out float dB);
                 Check("第59轮：东侧圆盘判为集合点", nearA, dA.ToString("0.00"));
-                Check("第59轮：南侧圆盘判为集合点", nearB, dB.ToString("0.00"));
+                Check("第59轮：北侧圆盘判为集合点", nearB, dB.ToString("0.00"));
                 bool far = hub.IsNearAssembly(new Vector3(0f, 0f, 4f), out float dFar);
                 Check("第59轮：房间中央不在任一集合半径内（负向）", !far, dFar.ToString("0.00"));
             }
@@ -3194,9 +3195,9 @@ namespace FireSafety.EditorTools
                 Check("第59轮：三个情景都配齐备用走廊", okSets == 3, "ok=" + okSets);
             }
 
-            // ⑤ 南侧平台构件
+            // ⑤ 北侧平台构件
             var plazaB = GameObject.Find("OutdoorPlazaB");
-            Check("第59轮：南侧集合平台已搭建", plazaB != null && plazaB.transform.Find("PlazaBRing") != null);
+            Check("第59轮：北侧集合平台已搭建", plazaB != null && plazaB.transform.Find("PlazaBRing") != null);
         }
 
         static void TestRound60Changes()
@@ -3238,17 +3239,17 @@ namespace FireSafety.EditorTools
             }
             Check("第60轮：两个出口均装配封堵闸", gateCount == 2, "gates=" + gateCount);
 
-            // ③ 双广场知识板：东侧通用墙 + 南侧复制墙与三情景展板
+            // ③ 双广场知识板：东侧通用墙 + 北侧复制墙与三情景展板
             var eastWall = UnityEngine.Object.FindFirstObjectByType<PlazaKnowledgeBoard>(FindObjectsInactive.Include);
             Check("第60轮：东侧广场通用知识墙存在", eastWall != null);
             var southWall = GameObject.Find("SouthPlazaKnowledgeWall");
-            Check("第60轮：南侧平台通用知识墙已复制", southWall != null && southWall.GetComponent<PlazaKnowledgeBoard>() != null);
+            Check("第60轮：北侧平台通用知识墙已复制", southWall != null && southWall.GetComponent<PlazaKnowledgeBoard>() != null);
             var southKb = GameObject.Find("SouthScenarioKnowledgeBoards");
-            Check("第60轮：南侧平台三情景展板已复制",
+            Check("第60轮：北侧平台三情景展板已复制",
                 southKb != null && southKb.GetComponent<ScenarioKnowledgeBoards>() != null
                 && southKb.GetComponent<ScenarioKnowledgeBoards>().BoardCount == 3);
 
-            // ④ 电气 / 茶水间路线 2 指向南侧备用出口；路线 1 指东侧主出口
+            // ④ 电气 / 茶水间路线 2 指向北侧备用出口；路线 1 指东侧主出口
             var route = UnityEngine.Object.FindFirstObjectByType<PaperRouteScenario>(FindObjectsInactive.Include);
             if (route != null && route.routeSets != null)
             {
@@ -3260,7 +3261,7 @@ namespace FireSafety.EditorTools
                         Check("第60轮：" + s.scenarioKey + " 路线 1→出口 A / 路线 2→出口 B",
                             s.exitIndexA == 0 && s.exitIndexB == 1,
                             "A=" + s.exitIndexA + " B=" + s.exitIndexB);
-                        Check("第60轮：" + s.scenarioKey + " 路线 2 锚点链已改向南出口",
+                        Check("第60轮：" + s.scenarioKey + " 路线 2 锚点链已改向北出口",
                             s.routeBAnchors != null && s.routeBAnchors.Length >= 3,
                             "B=" + (s.routeBAnchors == null ? 0 : s.routeBAnchors.Length));
                     }
@@ -3375,14 +3376,14 @@ namespace FireSafety.EditorTools
                 }
             }
 
-            // ④ 双集合平台：东侧 / 南侧圆盘与地面齐备，ExitHub 登记两个平台
+            // ④ 双集合平台：东侧 / 北侧圆盘与地面齐备，ExitHub 登记两个平台
             var hub = UnityEngine.Object.FindFirstObjectByType<ExitHub>(FindObjectsInactive.Include);
             Check("第61轮：ExitHub 装配", hub != null);
             if (hub != null)
                 Check("第61轮：登记两个集合平台", hub.assemblyPoints != null && hub.assemblyPoints.Count == 2,
                     "count=" + (hub.assemblyPoints == null ? 0 : hub.assemblyPoints.Count));
             Check("第61轮：东侧集合平台圆盘存在", GameObject.Find("PlazaAssembleRing") != null);
-            Check("第61轮：南侧集合平台圆盘存在", GameObject.Find("PlazaBRing") != null);
+            Check("第61轮：北侧集合平台圆盘存在", GameObject.Find("PlazaBRing") != null);
 
             // ⑤ 东墙两扇窗（采光窗）在窗洞位置
             var winE = GameObject.Find("Window_East");
@@ -3401,7 +3402,7 @@ namespace FireSafety.EditorTools
             var residualHelp = UnityEngine.Object.FindFirstObjectByType<HelpRequestPoint>(FindObjectsInactive.Include);
             Check("第62轮：无残留 HelpRequestPoint 接线", residualHelp == null);
 
-            // ② 南墙在 x=-1.50 留 1.5 m 门洞：旧整面南墙已拆，只剩门洞西侧一段，门洞位置不被墙板碰撞体封住
+            // ② 第 64 轮：原南门 / 南广场整体拆除复原，南墙恢复为整面实墙（x -6.75~-0.75），不再留门洞
             var wallsRoot = GameObject.Find("OfficeWalls");
             Check("第62轮：存在补墙容器 OfficeWalls", wallsRoot != null);
             if (wallsRoot != null)
@@ -3409,31 +3410,32 @@ namespace FireSafety.EditorTools
                 var legacySouth = wallsRoot.transform.Find("Wall_SouthWing");
                 Check("第62轮：旧整面南墙 Wall_SouthWing 已拆除", legacySouth == null);
                 var west = wallsRoot.transform.Find("Wall_SouthWing_West");
-                Check("第62轮：南墙西段（门洞西侧）在位", west != null);
+                Check("第62轮：复原后的南墙（整面实墙）在位", west != null);
                 if (west != null)
                 {
                     var col = west.GetComponent<Collider>();
-                    Check("第62轮：南墙西段带碰撞体", col != null && col.enabled);
-                    var blocked = col != null && col.enabled
+                    Check("第62轮：南墙带碰撞体", col != null && col.enabled);
+                    var restored = col != null && col.enabled
                         && col.bounds.Contains(new Vector3(-1.50f, 1.0f, -8.10f));
-                    Check("第62轮：南侧门洞 x=-1.50 不被墙板封堵（出口可通行）", !blocked);
+                    Check("第62轮：原南门位置已被实墙复原（不再是门洞）", restored);
                     var mr = west.GetComponent<MeshRenderer>();
                     if (mr != null)
                     {
                         var b = mr.bounds;
-                        Check("第62轮：南墙西段止于门洞左缘 x≈-2.25", b.max.x <= -2.20f,
+                        Check("第62轮：南墙整面覆盖 x -6.75~-0.75",
+                            b.min.x <= -6.70f && b.max.x >= -0.80f,
                             "x[" + b.min.x.ToString("F2") + "," + b.max.x.ToString("F2") + "]");
                     }
                 }
             }
 
-            // ③ 南门到南广场之间有带碰撞体的门槛接驳地面，出门不会悬空跌落
+            // ③ 北门到北广场之间有带碰撞体的门槛接驳地面，出门不会悬空跌落
             var plazaB = GameObject.Find("OutdoorPlazaB");
-            Check("第62轮：南侧集合平台 OutdoorPlazaB 存在", plazaB != null);
+            Check("第62轮：北侧集合平台 OutdoorPlazaB 存在", plazaB != null);
             if (plazaB != null)
             {
                 var threshold = plazaB.transform.Find("PlazaBThreshold");
-                Check("第62轮：南门接驳地面 PlazaBThreshold 在位", threshold != null);
+                Check("第62轮：北门接驳地面 PlazaBThreshold 在位", threshold != null);
                 if (threshold != null)
                 {
                     var tcol = threshold.GetComponent<Collider>();
@@ -3477,30 +3479,30 @@ namespace FireSafety.EditorTools
             // 东门（exitIndex=0）继续复用真实门 door_b_variant
             Check("第63轮：东侧主出口复用真实门扇", east != null && east.existingDoorRoot != null);
 
-            // 南门（exitIndex=1）：仿照东门克隆同一真实门扇，作为独立门体，铰链独立开关
-            Check("第63轮：南侧备用出口存在", south != null);
+            // 北门（exitIndex=1）：仿照东门克隆同一真实门扇，作为独立门体，铰链独立开关
+            Check("第63轮：北侧备用出口存在", south != null);
             if (south != null)
             {
-                Check("第63轮：南门挂独立真实门扇（ExitDoorBLeaf）",
+                Check("第63轮：北门挂独立真实门扇（ExitDoorBLeaf）",
                     south.existingDoorRoot != null && south.existingDoorRoot.name == "ExitDoorBLeaf",
                     south.existingDoorRoot != null ? south.existingDoorRoot.name : "(null)");
                 var leaf = south.existingDoorRoot;
                 if (leaf != null)
                 {
                     var col = leaf.GetComponentInChildren<Collider>();
-                    Check("第63轮：南门门扇带碰撞体（关门可阻挡）", col != null && col.enabled);
-                    Check("第63轮：南门铰链开角已设定", Mathf.Abs(south.existingOpenAngle) > 30f,
+                    Check("第63轮：北门门扇带碰撞体（关门可阻挡）", col != null && col.enabled);
+                    Check("第63轮：北门铰链开角已设定", Mathf.Abs(south.existingOpenAngle) > 30f,
                         "angle=" + south.existingOpenAngle.ToString("0.0"));
                     Vector3 lp = leaf.position;
-                    bool near = Mathf.Abs(lp.x + 1.50f) < 0.10f && Mathf.Abs(lp.z + 7.85f) < 0.10f;
-                    Check("第63轮：南门门扇位于南侧门洞 (-1.50, -7.85)", near, lp.ToString("F2"));
+                    bool near = Mathf.Abs(lp.x - 3.60f) < 0.10f && Mathf.Abs(lp.z - 9.60f) < 0.10f;
+                    Check("第63轮：北门门扇位于北侧门洞 (3.60, 9.60)", near, lp.ToString("F2"));
                     // 复用真门后不再残留自建门框 / 门板基本体
                     bool builtinLeft = false;
                     foreach (Transform ch in south.transform)
                         if (ch != null && (ch.name == "FrameLeft" || ch.name == "FrameRight"
                             || ch.name == "FrameTop" || ch.name == "DoorPanel" || ch.name == "DoorHandle"))
                             builtinLeft = true;
-                    Check("第63轮：南门无遗留自建门框 / 门板", !builtinLeft);
+                    Check("第63轮：北门无遗留自建门框 / 门板", !builtinLeft);
                 }
             }
         }
