@@ -175,6 +175,9 @@ namespace FireSafety.EditorTools
             ClearR68WingDebris();
             ApplyR68NorthDoorFix();
 
+            // 5.8g 第 69 轮：拆除北门正前遮挡台面 / 茶几 / 凳，清理残留木板杂物，门洞上方封楣，地面字翻正。
+            SetupRound69Wing();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -5181,6 +5184,64 @@ namespace FireSafety.EditorTools
             comp.existingDoorRoot = leaf.transform;
             comp.existingOpenAngle = 95f;
             EditorUtility.SetDirty(doorB);
+        }
+
+        // ================================================================
+        // 第 69 轮：拆除北门门洞正前遮挡物 / 清理残留木板杂物 / 门洞上方封楣 / 地面字翻正
+        // 依据：NFTC 303 대피로·비상구 앞 적치물 금지；국민안전24 대피로 확보·유지。
+        // ================================================================
+        static void SetupRound69Wing()
+        {
+            // ① 拆除挡在北门（出口②）正前的旧茶水间台面 / 茶几 / 凳，把门洞与门前通道完全暴露。
+            string[] remove = { "WingNCounter", "WingNCoffeeTable", "WingNStool" };
+            foreach (var name in remove)
+            {
+                var t = FindTransformExact(name);
+                if (t == null) continue;
+                Debug.Log($"[Setup] R69 拆除北门遮挡 {name} @({t.position.x:0.00},{t.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(t.gameObject, true);
+            }
+
+            // ② 清理新区（z 4.0~9.6）残留的横放木板 / 散箱 / 废纸；路线虚线箭头、灯具、固定家具、火情 VFX 保留。
+            int debris = 0;
+            var all = UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var tr in all)
+            {
+                if (tr == null) continue;
+                var p = tr.position;
+                if (p.z <= 4.0f || p.z >= 9.6f) continue;
+                string n = tr.name;
+                bool loose = n.StartsWith("RouteBox_") || n.StartsWith("RoutePaper_")
+                          || n.StartsWith("Plank_") || n.StartsWith("Debris_");
+                if (!loose) continue;
+                Debug.Log($"[Setup] R69 清理新区残留杂物 {n} @({p.x:0.00},{p.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                debris++;
+            }
+
+            // ③ 北门门洞上方补门楣封板（与北墙同色），避免门缝上方透光 / 穿帮；门自身小窗保留。
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var existingLintel = root.transform.Find("WingNNorthLintel");
+            if (existingLintel == null)
+            {
+                var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                    new Color(0.62f, 0.50f, 0.38f), 0.05f);
+                Boxing(root.transform, "WingNNorthLintel", new Vector3(3.60f, 2.55f, 9.60f),
+                    new Vector3(1.50f, 0.90f, 0.20f), wallMat, true);
+            }
+
+            Debug.Log($"[Setup] ✔ 第 69 轮：北门遮挡拆除、残留杂物 {debris} 件、门洞封楣完成。");
+        }
+
+        static Transform FindTransformExact(string exact)
+        {
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr != null && tr.name == exact) return tr;
+            }
+            return null;
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

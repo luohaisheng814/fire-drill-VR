@@ -320,7 +320,10 @@ namespace FireSafety
             float py = px * floorTextSize.y / Mathf.Max(0.0001f, floorTextSize.x);
             rt.sizeDelta = new Vector2(px, py);
             float s = floorTextSize.x / px;
-            rt.localScale = new Vector3(s, s, s);
+            // 第 69 轮：yaw≈180 的地面字基准方向落在观察者左侧，俯视时左右镜像；
+            // 沿本地 X 反向缩放把文字翻正（顶部朝向与法线保持不变）。
+            float sx = Mathf.Abs(floorTextYaw - 180f) < 1f ? -s : s;
+            rt.localScale = new Vector3(sx, s, s);
             // 地面字用世界坐标定位；X 转 -90° 使板面法线朝上（+Y），字头朝 floorTextYaw 方向。
             panel.transform.position = floorTextCenter;
             panel.transform.rotation = Quaternion.Euler(-90f, floorTextYaw, 0f);
