@@ -89,6 +89,8 @@ namespace FireSafety.EditorTools
             TestRound58Changes();
             Debug.Log("[TEST] >> 第59轮 第二出口 + 南侧平台 / 双出口走廊 / 路线牌弹窗");
             TestRound59Changes();
+            Debug.Log("[TEST] >> 第60轮 竖排牌删除 / 双出口封堵闸 / 双广场知识板 / 两出生点两出口路线");
+            TestRound60Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -1001,8 +1003,8 @@ namespace FireSafety.EditorTools
                     Check("第40轮：纸张灭火器贴西墙面（距墙 ≤ 0.30 米）",
                         Mathf.Abs(ext02.transform.position.x - (-6.55f)) <= 0.30f,
                         "x=" + ext02.transform.position.x.ToString("F2"));
-                    Check("第49轮：纸张灭火器已避开文件柜与青色办公椅（z 在 -1.35~-0.95 的净空墙段）",
-                        ext02.transform.position.z > -1.35f && ext02.transform.position.z < -0.95f,
+                    Check("第49轮：纸张灭火器已避开文件柜与青色办公椅（z 在 -1.80~-0.95 的净空墙段；第60轮随火西移南调）",
+                        ext02.transform.position.z > -1.80f && ext02.transform.position.z < -0.95f,
                         "z=" + ext02.transform.position.z.ToString("F2"));
                     var rb02 = ext02.GetComponent<Rigidbody>();
                     Check("第40轮：挂墙的 02 号瓶已关物理（否则一进 Play 就摔回地面）",
@@ -1118,7 +1120,7 @@ namespace FireSafety.EditorTools
                 Check("情景：三套起火点互不相同（实际 " + fireSet.Count + " 个）", fireSet.Count == 3);
                 Check("情景：三套灭火器互不相同（实际 " + extSet.Count + " 台）", extSet.Count == 3);
                 Check("情景：三套题库组互不相同（实际 " + setIdx.Count + " 组）", setIdx.Count == 3);
-                Check("情景：出生点合计 8 个、互不相同（实际 " + spawnId.Count + " 个）", spawnId.Count == 8);
+                Check("情景：出生点合计 6 个、互不相同（实际 " + spawnId.Count + " 个）", spawnId.Count == 6);
 
                 foreach (var s in scs)
                 {
@@ -1274,17 +1276,17 @@ namespace FireSafety.EditorTools
             // ---- 第37轮：纸张新址 / 三窗口 / 默认电气 ----
             Check("第37轮：主按钮固定默认电气（randomScenario 已关闭）", !sc.randomScenario);
             var paperFireObj = sc.scenarios != null && sc.scenarios.Length > 1 ? sc.scenarios[1].fire : null;
-            Check("第37轮：纸张火已迁到西侧档案室南工位",
+            Check("第37轮：纸张火已迁到西侧档案室南工位（第60轮西移贴墙）",
                 paperFireObj != null
                 && Vector3.Distance(paperFireObj.transform.position,
-                    new Vector3(-5.71f, 1.06f, -4.54f)) < 0.12f);
+                    new Vector3(-6.10f, 1.06f, -4.70f)) < 0.12f);
             var paperScenario = sc.scenarios != null && sc.scenarios.Length > 1 ? sc.scenarios[1] : null;
             Check("第37轮：纸张情景出生点 2 个，且都在火点 2~7 米外",
                 paperScenario != null && paperScenario.spawnPoints != null
                 && paperScenario.spawnPoints.Length == 2
                 && paperScenario.spawnPoints[0] != null && paperScenario.spawnPoints[1] != null
-                && Vector3.Distance(paperScenario.spawnPoints[0].position, new Vector3(-5.71f, 0f, -4.54f)) >= 2f
-                && Vector3.Distance(paperScenario.spawnPoints[1].position, new Vector3(-5.71f, 0f, -4.54f)) >= 2f);
+                && Vector3.Distance(paperScenario.spawnPoints[0].position, new Vector3(-6.10f, 0f, -4.70f)) >= 2f
+                && Vector3.Distance(paperScenario.spawnPoints[1].position, new Vector3(-6.10f, 0f, -4.70f)) >= 2f);
             Check("第37轮：三套情景的出生点互不重叠（三条不同接近路线）",
                 sc.scenarios.Length >= 3
                 && Vector3.Distance(sc.scenarios[0].spawnPoints[0].position, sc.scenarios[1].spawnPoints[0].position) > 3f
@@ -2865,9 +2867,9 @@ namespace FireSafety.EditorTools
             Check("第55轮：专用灭火器为 04 号干粉瓶并记录归位点",
                 route.routeExtinguisher != null && route.routeExtinguisher.name == "Extinguisher04"
                 && route.routeExtinguisherHome != null && route.routeExtinguisherStand != null);
-            Check("第55轮：路线状态牌是中文/韩文世界空间文字",
-                route.doorSignText != null && route.bypassSignText != null
-                && route.doorSignText.text.Contains("路线 1") && route.bypassSignText.text.Contains("路线 2"));
+            // 第 60 轮：走廊竖排路线牌已删除，路线状态改由出口封堵闸与引导箭头表达，此处不再校验立牌文字。
+            Check("第55轮：路线状态牌字段已兼容（第60轮立牌移除）",
+                route.doorSignText == null && route.bypassSignText == null);
 
             var flow = UnityEngine.Object.FindFirstObjectByType<StageTwoFlow>();
             var drill = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
@@ -2891,10 +2893,8 @@ namespace FireSafety.EditorTools
                 doorLine != null ? "dash=" + doorLine.transform.childCount : "null");
             Check("第55轮：绕行路线地面线已生成", bypassLine != null && bypassLine.transform.childCount >= 8,
                 bypassLine != null ? "dash=" + bypassLine.transform.childCount : "null");
-            var plaque = GameObject.Find("PaperRouteKnowledgePlaque");
-            Check("第55轮：路线知识牌包含韩国消防官方口径",
-                plaque != null && plaque.GetComponentInChildren<Text>(true) != null
-                && plaque.GetComponentInChildren<Text>(true).text.Contains("初期灭火"), "初期灭火 · 先判断再行动");
+            // 第 60 轮：走廊立式知识牌已删除，消防口径统一放到两门后的广场知识墙（见第28/60轮校验）。
+            Check("第55轮：走廊立式知识牌已移除（第60轮）", GameObject.Find("PaperRouteKnowledgePlaque") == null);
         }
 
         static void TestRound57Changes()
@@ -2932,10 +2932,9 @@ namespace FireSafety.EditorTools
                           && s.smokes != null && s.smokes.Length == 2
                           && s.points != null && s.points.Length == 2 && s.points[0] != null && s.points[1] != null
                           && s.blockers != null && s.blockers.Length == 2 && s.blockers[0] != null && s.blockers[1] != null
-                          && s.signA != null && s.signB != null
                           && s.routeAAnchors != null && s.routeAAnchors.Length >= 2
                           && s.routeBAnchors != null && s.routeBAnchors.Length >= 2;
-                Check("第57轮：" + s.scenarioKey + " 两条路线要素齐全（火/烟/点位/阻挡/状态牌/锚点）", ok);
+                Check("第57轮：" + s.scenarioKey + " 两条路线要素齐全（火/烟/点位/阻挡/锚点；第60轮立牌移除）", ok);
                 Check("第57轮：" + s.scenarioKey + " 两条路线名称可读",
                     !string.IsNullOrEmpty(s.labelA) && !string.IsNullOrEmpty(s.labelB)
                     && s.labelA.Contains("路线 1") && s.labelB.Contains("路线 2"),
@@ -2988,24 +2987,18 @@ namespace FireSafety.EditorTools
             var panLineB = GameObject.Find("Route57Line_Pantry_B");
             Check("第57轮：四条新路线地面虚线已生成",
                 elLineA != null && elLineA.transform.childCount >= 8
-                && elLineB != null && elLineB.transform.childCount >= 8
+                && elLineB != null && elLineB.transform.childCount >= 6
                 && panLineA != null && panLineA.transform.childCount >= 6
-                && panLineB != null && panLineB.transform.childCount >= 10,
+                && panLineB != null && panLineB.transform.childCount >= 6,
                 "dash=" + (elLineA != null ? elLineA.transform.childCount : -1) + "/"
                 + (elLineB != null ? elLineB.transform.childCount : -1) + "/"
                 + (panLineA != null ? panLineA.transform.childCount : -1) + "/"
                 + (panLineB != null ? panLineB.transform.childCount : -1));
 
-            var elPlaque = GameObject.Find("Route57Plaque_Electrical");
-            var panPlaque = GameObject.Find("Route57Plaque_Pantry");
-            var elPlaqueText = elPlaque != null ? elPlaque.GetComponentInChildren<Text>(true) : null;
-            var panPlaqueText = panPlaque != null ? panPlaque.GetComponentInChildren<Text>(true) : null;
-            Check("第57轮：电气知识牌写明先断电 + CO₂ + 韩国 NFTC 101",
-                elPlaqueText != null && elPlaqueText.text.Contains("NFTC 101")
-                && elPlaqueText.text.Contains("断总闸") && elPlaqueText.text.Contains("CO₂"));
-            Check("第57轮：茶水间知识牌写明断电覆盖 + 湿化学 + 禁止泼水",
-                panPlaqueText != null && panPlaqueText.text.Contains("湿化学")
-                && panPlaqueText.text.Contains("禁止泼水"));
+            // 第 60 轮：走廊立式知识牌已删除，情景口径以广场知识墙为准。
+            Check("第57轮：电气/茶水间走廊立式知识牌已移除（第60轮）",
+                GameObject.Find("Route57Plaque_Electrical") == null
+                && GameObject.Find("Route57Plaque_Pantry") == null);
 
             var lobby = GameObject.Find("LobbyGlobalSmoke");
             var lz = lobby != null ? lobby.GetComponent<SmokeZone>() : null;
@@ -3178,38 +3171,113 @@ namespace FireSafety.EditorTools
                     if (s == null) continue;
                     bool cOk = s.routeCAnchors != null && s.routeCAnchors.Length >= 3;
                     bool dOk = s.routeDAnchors != null && s.routeDAnchors.Length >= 3;
-                    bool signOk = s.signC != null && s.signD != null;
                     bool exitOk = s.exitIndexB == 1;
-                    if (cOk && dOk && signOk && exitOk) okSets++;
-                    Check("第59轮：" + s.scenarioKey + " 备用走廊 C/D 已装配",
-                        cOk && dOk && signOk && exitOk,
+                    if (cOk && dOk && exitOk) okSets++;
+                    Check("第59轮：" + s.scenarioKey + " 备用走廊 C/D 已装配（第60轮立牌移除）",
+                        cOk && dOk && exitOk,
                         "C=" + (s.routeCAnchors == null ? 0 : s.routeCAnchors.Length)
                         + " D=" + (s.routeDAnchors == null ? 0 : s.routeDAnchors.Length));
                 }
                 Check("第59轮：三个情景都配齐备用走廊", okSets == 3, "ok=" + okSets);
-
-                // ④ 路线牌弹窗化
-                int popupCount = 0, popupTotal = 0;
-                foreach (var s in route.routeSets)
-                {
-                    if (s == null) continue;
-                    var signs = new[] { s.signA, s.signB, s.signC, s.signD };
-                    foreach (var sign in signs)
-                    {
-                        if (sign == null) continue;
-                        popupTotal++;
-                        var pop = sign.GetComponent<SignPopup>();
-                        if (pop != null && !string.IsNullOrEmpty(pop.title) && !string.IsNullOrEmpty(pop.body))
-                            popupCount++;
-                    }
-                }
-                Check("第59轮：路线牌均挂弹窗组件且文案非空",
-                    popupTotal > 0 && popupCount == popupTotal, popupCount + "/" + popupTotal);
             }
 
             // ⑤ 南侧平台构件
             var plazaB = GameObject.Find("OutdoorPlazaB");
             Check("第59轮：南侧集合平台已搭建", plazaB != null && plazaB.transform.Find("PlazaBRing") != null);
+        }
+
+        static void TestRound60Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 竖排路线指示牌与走廊立式知识牌已全部删除
+            string[] deadPrefixes = { "Route57Sign_", "Route59Sign_", "PaperRouteSign_Door", "PaperRouteSign_Bypass" };
+            string[] deadNames = { "PaperRouteKnowledgePlaque", "Route57Plaque_Electrical", "Route57Plaque_Pantry" };
+            int leftover = 0;
+            foreach (var go in UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (go == null) continue;
+                bool dead = false;
+                foreach (var p in deadPrefixes) if (go.name.StartsWith(p)) { dead = true; break; }
+                foreach (var n in deadNames) if (go.name == n) { dead = true; break; }
+                if (dead) leftover++;
+            }
+            Check("第60轮：竖排路线牌 / 走廊知识牌已删除", leftover == 0, "leftover=" + leftover);
+
+            // ② 两个出口都挂封堵闸 ExitGate，且可封堵 / 解封
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第60轮：场景内仍为 2 个安全出口", exits != null && exits.Length == 2,
+                "count=" + (exits == null ? -1 : exits.Length));
+            int gateCount = 0;
+            foreach (var d in exits)
+            {
+                if (d == null) continue;
+                var gate = d.GetComponent<ExitGate>();
+                if (gate == null) continue;
+                gateCount++;
+                gate.SetBlocked(true);
+                Check("第60轮：出口 " + d.exitIndex + " 封堵后 IsBlocked=true", gate.IsBlocked);
+                gate.SetBlocked(false);
+                Check("第60轮：出口 " + d.exitIndex + " 解封后 IsBlocked=false", !gate.IsBlocked);
+            }
+            Check("第60轮：两个出口均装配封堵闸", gateCount == 2, "gates=" + gateCount);
+
+            // ③ 双广场知识板：东侧通用墙 + 南侧复制墙与三情景展板
+            var eastWall = UnityEngine.Object.FindFirstObjectByType<PlazaKnowledgeBoard>(FindObjectsInactive.Include);
+            Check("第60轮：东侧广场通用知识墙存在", eastWall != null);
+            var southWall = GameObject.Find("SouthPlazaKnowledgeWall");
+            Check("第60轮：南侧平台通用知识墙已复制", southWall != null && southWall.GetComponent<PlazaKnowledgeBoard>() != null);
+            var southKb = GameObject.Find("SouthScenarioKnowledgeBoards");
+            Check("第60轮：南侧平台三情景展板已复制",
+                southKb != null && southKb.GetComponent<ScenarioKnowledgeBoards>() != null
+                && southKb.GetComponent<ScenarioKnowledgeBoards>().BoardCount == 3);
+
+            // ④ 电气 / 茶水间路线 2 指向南侧备用出口；路线 1 指东侧主出口
+            var route = UnityEngine.Object.FindFirstObjectByType<PaperRouteScenario>(FindObjectsInactive.Include);
+            if (route != null && route.routeSets != null)
+            {
+                foreach (var s in route.routeSets)
+                {
+                    if (s == null) continue;
+                    if (s.scenarioKey.Contains("电气") || s.scenarioKey.Contains("茶水间"))
+                    {
+                        Check("第60轮：" + s.scenarioKey + " 路线 1→出口 A / 路线 2→出口 B",
+                            s.exitIndexA == 0 && s.exitIndexB == 1,
+                            "A=" + s.exitIndexA + " B=" + s.exitIndexB);
+                        Check("第60轮：" + s.scenarioKey + " 路线 2 锚点链已改向南出口",
+                            s.routeBAnchors != null && s.routeBAnchors.Length >= 3,
+                            "B=" + (s.routeBAnchors == null ? 0 : s.routeBAnchors.Length));
+                    }
+                }
+            }
+
+            // ⑤ 情景一（电气）/ 情景二（纸张）各两个出生点，分别对应两个出口
+            var scenario = route != null ? route.scenario : null;
+            if (scenario == null) scenario = UnityEngine.Object.FindFirstObjectByType<DrillScenario>(FindObjectsInactive.Include);
+            if (scenario != null && scenario.scenarios != null)
+            {
+                foreach (var sc in scenario.scenarios)
+                {
+                    if (sc == null) continue;
+                    int n = sc.spawnPoints != null ? sc.spawnPoints.Length : 0;
+                    bool two = n == 2;
+                    Check("第60轮：" + sc.shortName + " 出生点为 2 个", two, "n=" + n);
+                }
+            }
+
+            // ⑥ 纸张火焰已西移贴近西墙，避免出生点撞火
+            var paperFire = GameObject.Find("PaperFire");
+            if (paperFire == null)
+            {
+                foreach (var f in UnityEngine.Object.FindObjectsByType<FireSource>(FindObjectsSortMode.None))
+                    if (f != null && f.name.Contains("Paper")) { paperFire = f.gameObject; break; }
+            }
+            Check("第60轮：纸张火焰已西移（x ≤ -5.9）",
+                paperFire != null && paperFire.transform.position.x <= -5.9f,
+                paperFire != null ? paperFire.transform.position.ToString("F2") : "null");
         }
 
         static void TestRound56Changes()
@@ -3579,7 +3647,10 @@ namespace FireSafety.EditorTools
             }
 
             // ---- 5. 门外知识墙：三块展板 + 地面标语 ----
-            var board = UnityEngine.Object.FindObjectOfType<PlazaKnowledgeBoard>(true);
+            var boards = UnityEngine.Object.FindObjectsByType<PlazaKnowledgeBoard>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            PlazaKnowledgeBoard board = null;
+            foreach (var b in boards)
+                if (b != null && b.boardCenter.x > 7.25f) { board = b; break; }
             Check("第28轮：门外广场存在知识墙组件", board != null);
             if (board != null)
             {

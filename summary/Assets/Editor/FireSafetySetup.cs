@@ -152,6 +152,9 @@ namespace FireSafety.EditorTools
             // 11.8 第 59 轮：第二安全出口 + 南侧集合平台、双出口各两条走廊、路线牌弹窗化
             SetupRound59();
 
+            // 11.9 第 60 轮：删除竖排路线牌、双出口封堵闸、双广场知识板、两出生点/两出口路线、纸张避火
+            SetupRound60();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -1471,7 +1474,7 @@ namespace FireSafety.EditorTools
             // 正好落在 20 m 上限内；三台分别守住电气区、纸张区、茶水间三个独立隔间。
             // 第 53 轮：大厅情景 1 独立火情再加 1 台 04 号专用瓶，位于北墙中段、废纸桶火源北侧 3.4 m。
             Vector3 ext01Pos = new Vector3(-4.85f, 0.75f, 3.42f);    // 电气：北墙西段（顶沿≤1.5 m）
-            Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -1.15f);   // 纸张：西墙柜旁净空（避开柜门与办公椅，距火源 3.47 米）
+            Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -1.55f);   // 纸张：西墙柜旁净空（火西移后距火源约 3.17 米）
             Vector3 ext03Pos = new Vector3(6.75f, 0.75f, -3.87f);    // 茶水间：东墙南端（桌凳与南墙之间的净空）
             Vector3 ext04Pos = new Vector3(-1.62f, 0.75f, 3.42f);    // 情景 1：大厅北墙中段，独立于 01/02/03
 
@@ -1484,25 +1487,24 @@ namespace FireSafety.EditorTools
             var g2 = EnsureGroup(spawnRoot.transform, "SpawnGroup02");
             var g3 = EnsureGroup(spawnRoot.transform, "SpawnGroup03");
 
-            // 情景一（电气）：北侧办公区，站在设备柜东南方向看设备
+            // 情景一（电气）：第 60 轮改为两个出生点，分别对应东侧主出口 / 南侧备用出口两条路线
             var spawn0 = EnsureSpawn(g1, "Spawn01", new Vector3(2.90f, 0f, 1.10f), deviceLook);
-            var spawn1 = EnsureSpawn(g1, "Spawn02", new Vector3(1.00f, 0f, 1.60f), deviceLook);
-            var spawn2 = EnsureSpawn(g1, "Spawn03", new Vector3(4.30f, 0f, 1.20f), deviceLook);
+            var spawn1 = EnsureSpawn(g1, "Spawn02", new Vector3(-0.20f, 0f, -2.20f), deviceLook);
+            var spawn2 = spawn1;   // 兼容旧引用，情景一最终只挂两个出生点
 
-            // 情景二（纸张 / 档案）：第37轮迁到西侧档案室南工位 desk_1_alternative，
-            // 桌面四周无隔断、正对西窗，烟能直接排出窗外；出生点分别放在北侧走道与南翼，
-            // 形成「西侧档案走廊 → 南工位」与「南翼 → 折回工位」两条不同接近路线。
-            var paperFirePos = new Vector3(-5.71f, 1.06f, -4.54f);
+            // 情景二（纸张 / 档案）：第 60 轮把火焰西移贴近西墙（往外放），出生点与火焰拉开距离，
+            // 避免玩家一出出生点就撞到火焰；两个出生点分别对应东侧 / 南侧两条撤离路线。
+            var paperFirePos = new Vector3(-6.10f, 1.06f, -4.70f);
             var paperLook = new Vector3(paperFirePos.x, 1.0f, paperFirePos.z);
-            var spawnP0 = EnsureSpawn(g2, "Spawn01", new Vector3(-5.95f, 0f, -1.95f), paperLook);
-            var spawnP1 = EnsureSpawn(g2, "Spawn02", new Vector3(-3.35f, 0f, -5.55f), paperLook);
+            var spawnP0 = EnsureSpawn(g2, "Spawn01", new Vector3(-5.10f, 0f, -1.80f), paperLook);
+            var spawnP1 = EnsureSpawn(g2, "Spawn02", new Vector3(-3.10f, 0f, -5.10f), paperLook);
 
-            // 情景三（茶水间）：东南侧，站在茶水台西/南面看向台面火
+            // 情景三（茶水间）：第 60 轮两个出生点，分别对应东侧 / 南侧两条撤离路线
             var pantryFirePos = new Vector3(6.30f, 1.06f, -0.74f);
             var pantryLook = new Vector3(pantryFirePos.x, 1.0f, pantryFirePos.z);
             var spawnK0 = EnsureSpawn(g3, "Spawn01", new Vector3(5.00f, 0f, -2.60f), pantryLook);
-            var spawnK1 = EnsureSpawn(g3, "Spawn02", new Vector3(4.60f, 0f, -2.20f), pantryLook);
-            var spawnK2 = EnsureSpawn(g3, "Spawn03", new Vector3(3.60f, 0f, -2.60f), pantryLook);
+            var spawnK1 = EnsureSpawn(g3, "Spawn02", new Vector3(2.60f, 0f, -3.20f), pantryLook);
+            var spawnK2 = spawnK1;
 
             // ---------------- 起火的电气设备（配电柜） ----------------
             var device = GameObject.Find("DeviceCabinet");
@@ -1912,7 +1914,7 @@ namespace FireSafety.EditorTools
                     extinguisherKind = ExtinguisherKind.CO2,   // 第 28 轮：电气火配二氧化碳
                     powerSwitch = powerSwitch,
                     requirePowerCut = true,
-                    spawnPoints = new[] { spawn0, spawn1, spawn2 },
+                    spawnPoints = new[] { spawn0, spawn1 },
                     extinguishPoint = pointDevice
                 },
                 new DrillScenario.FireScenario
@@ -1948,7 +1950,7 @@ namespace FireSafety.EditorTools
                     powerSwitch = null,
                     requirePowerCut = false,
                     skipEvacuation = true,            // 第 25 轮：就近原则，灭火后直奔安全出口门
-                    spawnPoints = new[] { spawnK0, spawnK1, spawnK2 },
+                    spawnPoints = new[] { spawnK0, spawnK1 },
                     extinguishPoint = pointPantry
                 }
             };
@@ -4514,6 +4516,132 @@ namespace FireSafety.EditorTools
 
             EditorUtility.SetDirty(route);
             Debug.Log("[Setup] ✔ 第 59 轮：南侧备用出口 + 集合平台（圆盘 -1.50/-10.20），双出口走廊，路线牌弹窗化");
+        }
+
+        // ================================================================
+        // 第 60 轮：删除竖排路线牌 / 双出口封堵闸 / 双广场知识板 / 两出生点两出口路线 / 纸张避火
+        // ================================================================
+        static void SetupRound60()
+        {
+            // ① 删除场景中原有的竖排路线指示牌与走廊立式知识牌（知识点统一放到两门后的广场展板）
+            string[] signPrefixes = { "Route57Sign_", "Route59Sign_", "PaperRouteSign_Door", "PaperRouteSign_Bypass" };
+            string[] plaqueNames = { "PaperRouteKnowledgePlaque", "Route57Plaque_Electrical", "Route57Plaque_Pantry" };
+            foreach (var go in UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (go == null) continue;
+                bool kill = false;
+                foreach (var p in signPrefixes) if (go.name.StartsWith(p)) { kill = true; break; }
+                foreach (var n in plaqueNames) if (go.name == n) { kill = true; break; }
+                if (kill) UnityEngine.Object.DestroyImmediate(go);
+            }
+
+            // 路线表里的旧牌引用清空（运行时 UpdateSigns 已做空值守卫）
+            var route = GameObject.Find("PaperRouteScenario")?.GetComponent<PaperRouteScenario>();
+            if (route != null && route.routeSets != null)
+            {
+                foreach (var s in route.routeSets)
+                {
+                    if (s == null) continue;
+                    s.signA = null; s.signB = null; s.signC = null; s.signD = null;
+                }
+            }
+
+            // ② 两个出口各挂封堵闸：推荐出口解封，另一出口在门洞用火/烟/实体阻挡封堵
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(FindObjectsSortMode.None);
+            foreach (var d in exits)
+            {
+                if (d == null) continue;
+                var gate = d.GetComponent<ExitGate>();
+                if (gate == null) gate = d.gameObject.AddComponent<ExitGate>();
+                gate.EnsureBuilt();
+                gate.SetBlocked(false);
+            }
+
+            // ③ 路线 2 改指南侧备用出口（路线 1 仍指东侧主出口）；纸张路线保留东侧出口
+            var anchors = GameObject.Find("RouteAnchors57");
+            if (anchors == null) anchors = new GameObject("RouteAnchors57");
+            Vector3 doorB = new Vector3(-1.50f, 0.02f, -7.85f);
+            if (route != null && route.routeSets != null)
+            {
+                foreach (var s in route.routeSets)
+                {
+                    if (s == null) continue;
+                    if (s.scenarioKey.Contains("电气"))
+                    {
+                        s.exitIndexB = 1;
+                        var b = MakeAnchors(anchors.transform, "Route60Electrical_B", new[]
+                        {
+                            new Vector3(-1.60f, 0.02f, 0.60f), new Vector3(-0.90f, 0.02f, -0.90f),
+                            new Vector3(-0.70f, 0.02f, -3.00f), new Vector3(-1.10f, 0.02f, -5.60f)
+                        });
+                        s.routeBAnchors = b;
+                        BuildPaperRouteDashes("Route57Line_Electrical_B",
+                            DashLine(new Vector3(-2.40f, 0.02f, 2.05f), b, doorB),
+                            new Color(0.10f, 0.82f, 0.96f), "Route60ElectricalLineB");
+                    }
+                    else if (s.scenarioKey.Contains("茶水间"))
+                    {
+                        s.exitIndexB = 1;
+                        var b = MakeAnchors(anchors.transform, "Route60Pantry_B", new[]
+                        {
+                            new Vector3(1.60f, 0.02f, -1.60f), new Vector3(-0.40f, 0.02f, -1.80f),
+                            new Vector3(-1.30f, 0.02f, -3.60f), new Vector3(-1.20f, 0.02f, -5.80f)
+                        });
+                        s.routeBAnchors = b;
+                        BuildPaperRouteDashes("Route57Line_Pantry_B",
+                            DashLine(new Vector3(3.30f, 0.02f, -1.30f), b, doorB),
+                            new Color(0.10f, 0.82f, 0.96f), "Route60PantryLineB");
+                    }
+                }
+            }
+
+            // ④ 南侧平台复制一套通用知识墙 + 三情景专属展板，面朝北（对着南侧备用出口）
+            BuildSouthPlazaKnowledgeBoards();
+
+            Debug.Log("[Setup] ✔ 第 60 轮：竖排路线牌已删、双出口封堵闸装配、双广场知识板、两出生点/两出口路线、纸张避火位");
+        }
+
+        /// <summary>南侧集合平台后的通用知识墙 + 三情景展板（与东侧广场内容一致，朝向室内）。</summary>
+        static void BuildSouthPlazaKnowledgeBoards()
+        {
+            var plazaB = GameObject.Find("OutdoorPlazaB");
+            if (plazaB == null) return;
+
+            // 通用知识墙：中心 (-1.50, -11.30)，面朝北（yaw 0，画布正面 +Z 对着从南侧出口走出来的玩家）
+            var wallGo = plazaB.transform.Find("SouthPlazaKnowledgeWall")?.gameObject;
+            if (wallGo == null)
+            {
+                wallGo = new GameObject("SouthPlazaKnowledgeWall");
+                wallGo.transform.SetParent(plazaB.transform, false);
+            }
+            var wall = wallGo.GetComponent<PlazaKnowledgeBoard>();
+            if (wall == null) wall = wallGo.AddComponent<PlazaKnowledgeBoard>();
+            wall.boardCenter = new Vector3(-1.50f, 0f, -11.30f);
+            wall.facingYaw = 0f;
+            wall.reverseOrder = false;
+            wall.panelBottom = 0.62f;
+            wall.floorTextCenter = new Vector3(-1.50f, 0.02f, -9.10f);
+            wall.floorTextYaw = 0f;
+
+            // 三情景专属展板：沿南墙排开，面朝北
+            var kbGo = plazaB.transform.Find("SouthScenarioKnowledgeBoards")?.gameObject;
+            if (kbGo == null)
+            {
+                kbGo = new GameObject("SouthScenarioKnowledgeBoards");
+                kbGo.transform.SetParent(plazaB.transform, false);
+            }
+            var kb = kbGo.GetComponent<ScenarioKnowledgeBoards>();
+            if (kb == null) kb = kbGo.AddComponent<ScenarioKnowledgeBoards>();
+            kb.EnsureDefaults();
+            if (kb.boards != null && kb.boards.Length >= 3)
+            {
+                kb.boards[0].center = new Vector3(-3.00f, 0f, -11.30f);
+                kb.boards[0].yaw = 0f;
+                kb.boards[1].center = new Vector3(-1.50f, 0f, -11.30f);
+                kb.boards[1].yaw = 0f;
+                kb.boards[2].center = new Vector3(0.00f, 0f, -11.30f);
+                kb.boards[2].yaw = 0f;
+            }
         }
 
         static void BuildSouthPlaza()

@@ -332,11 +332,14 @@ namespace FireSafety
             }
         }
 
-        /// <summary>路线 i 通往哪个出口（0=东侧，1=南侧）。</summary>
+        /// <summary>路线 i 通往哪个出口（0=东侧，1=南侧）。第 60 轮：路线 1 → 出口 A，路线 2 → 出口 B。</summary>
         public int ExitIndexForRoute(int i)
         {
             var s = FindSet();
-            return s == null ? 0 : (i < 2 ? s.exitIndexA : s.exitIndexB);
+            if (s == null) return 0;
+            if (i == 0) return s.exitIndexA;
+            if (i == 1) return s.exitIndexB;
+            return s.exitIndexB;
         }
 
         /// <summary>第 59 轮：当前引导指向的出口。</summary>
@@ -506,6 +509,8 @@ namespace FireSafety
                         : (set != null && set.extinguisher != null ? set.extinguisher.transform : fire.transform);
                     arrows.BeginTargetGuidance(approach);
                 }
+                // 第 60 轮：本次推荐出口解封，另一出口用火/烟/阻挡封堵
+                ApplyExitGateForTarget(ExitForRoute(BurningRouteIndex));
                 string kindName = set != null ? ExtinguisherKindInfo.Name(set.extinguisherKind) : "ABC 干粉";
                 AdviceText = "你是初期响应负责人，且火势仍在初起：取就近的 " + kindName
                     + " 灭火器，站到青色圆环，灭火后沿 " + RouteLabel(BurningRouteIndex) + " 继续撤离。";
@@ -542,6 +547,8 @@ namespace FireSafety
             if (RouteUsesRoomDoor(safe) && roomDoor != null) roomDoor.Open();
             UnlockExit("安全出口已解锁：沿 " + RouteLabel(safe) + " 到出口，右击门扇开门后撤到集合点");
             GuideAlongRoute(safe);
+            // 第 60 轮：改道后的推荐出口解封，原受阻出口封堵
+            ApplyExitGateForTarget(ExitForRoute(safe));
 
             var flow = DrillFlowDirector.Instance;
             if (flow != null)
@@ -597,6 +604,7 @@ namespace FireSafety
 
             UnlockExit("火已扑灭：沿原起火路线 " + RouteLabel(BurningRouteIndex) + " 继续走到安全出口，右击门扇开门");
             GuideAlongRoute(BurningRouteIndex);
+            ApplyExitGateForTarget(ExitForRoute(BurningRouteIndex));
             UpdateSigns();
 
             AdviceText = "路线火已扑灭，沿原路线 " + RouteLabel(BurningRouteIndex) + " 继续撤离；不要折返取物。";
@@ -672,6 +680,21 @@ namespace FireSafety
             foreach (var d in ExitDoor.All)
                 if (d != null && d.exitIndex == idx) return d;
             return exitDoor;
+        }
+
+        /// <summary>
+        /// 第 60 轮：按本次推荐出口封堵/解封另一个出口。
+        /// 推荐出口解除封堵；其余出口在门洞处生成火焰 + 烟雾 + 实体阻挡，玩家无法从这里通过。
+        /// </summary>
+        void ApplyExitGateForTarget(ExitDoor target)
+        {
+            foreach (var d in ExitDoor.All)
+            {
+                if (d == null) continue;
+                var gate = d.GetComponent<ExitGate>();
+                if (gate == null) continue;
+                gate.SetBlocked(target != null && d != target);
+            }
         }
 
         void ApplyFirePresentation(FireSource fire, FireStage stage)
@@ -796,6 +819,8 @@ namespace FireSafety
                 arrows.ClearForcedRoute();
                 arrows.showAlternateExitRoute = true;
             }
+            // 第 60 轮：复位时解除所有出口封堵
+            ApplyExitGateForTarget(null);
             HideSigns();
             RouteFireStarted = false;
             RouteFireCleared = false;
