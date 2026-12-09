@@ -40,6 +40,9 @@ namespace FireSafety.EditorTools
             "Assets/Samples/XR Interaction Toolkit/3.6.1/Starter Assets/XRI Default Input Actions.inputactions";
         const string FbxPath =
             "Assets/AK STUDIO ART/Fire Extinguisher/Models/Fire Extinguisher/Fire Extinguisher.fbx";
+        // 第 63 轮：东侧主出口复用的真实门扇（door_b_variant），南侧备用出口克隆同一门扇，样式与开关方式统一。
+        const string DoorVariantPrefabPath =
+            "Assets/VNB - Office Set/Prefabs/Building/door_b_variant.prefab";
         const string RefDir = "Assets/Scripts/FireSafety/InputRefs";
 
         const string RigName = "XR Origin (Drill)";
@@ -4465,7 +4468,7 @@ namespace FireSafety.EditorTools
             var hub = hubGo.GetComponent<ExitHub>();
             if (hub == null) hub = hubGo.AddComponent<ExitHub>();
 
-            // ② 南侧备用出口门（自建基本体，不复用真实门；forward +Z 朝室内）
+            // ② 南侧备用出口门（第 63 轮：仿照东侧主出口，克隆同一扇真实门扇作为独立门体，铰链独立开关）
             var doorB = GameObject.Find("ExitDoorB");
             if (doorB == null) doorB = new GameObject("ExitDoorB");
             doorB.transform.position = new Vector3(-1.50f, 0f, -7.85f);
@@ -4477,6 +4480,38 @@ namespace FireSafety.EditorTools
             doorBComp.signText = "安全出口 ②";
             doorBComp.signHeight = 2.42f;
             doorBComp.enterDistance = 0.9f;
+
+            // 清掉上一轮装配遗留的自建门框 / 门板子物体（复用真实门扇后不再需要基本体门扇）
+            string[] builtinLeafNames = { "FrameLeft", "FrameRight", "FrameTop", "DoorPanel", "DoorHandle" };
+            for (int i = doorB.transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = doorB.transform.GetChild(i);
+                if (ch != null && Array.IndexOf(builtinLeafNames, ch.name) >= 0)
+                    UnityEngine.Object.DestroyImmediate(ch.gameObject);
+            }
+
+            // 复用既有克隆（重复装配不再叠加第二扇门）；否则从 door_b_variant 预制体克隆
+            var leafB = GameObject.Find("ExitDoorBLeaf");
+            if (leafB == null)
+            {
+                var doorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DoorVariantPrefabPath);
+                if (doorPrefab != null)
+                    leafB = (GameObject)PrefabUtility.InstantiatePrefab(doorPrefab);
+            }
+            if (leafB != null)
+            {
+                leafB.name = "ExitDoorBLeaf";
+                leafB.transform.SetParent(null, true);
+                leafB.transform.position = new Vector3(-1.50f, 0f, -7.85f);
+                leafB.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
+                // 与东门同一门扇；南门朝北朝向室内，铰链开向与东门镜像（+95°）
+                doorBComp.existingDoorRoot = leafB.transform;
+                doorBComp.existingOpenAngle = 95f;
+            }
+            else
+            {
+                Debug.LogWarning("[Setup] 第 63 轮：找不到 door_b_variant 预制体，南门回退为自建门体。");
+            }
 
             var lampB = doorB.transform.Find("ExitDoorBLamp");
             if (lampB == null)

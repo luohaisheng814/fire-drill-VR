@@ -95,6 +95,8 @@ namespace FireSafety.EditorTools
             TestRound61Changes();
             Debug.Log("[TEST] >> 第62轮 南门封堵开口 / 立式立牌删除 / 南门接驳地面 / 自建门可推开");
             TestRound62Changes();
+            Debug.Log("[TEST] >> 第63轮 南门仿照东门独立真门 / 铰链开关 / 布局与窗口复核");
+            TestRound63Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
 
@@ -3451,6 +3453,55 @@ namespace FireSafety.EditorTools
                 Check("第62轮：玻璃直线 alpha 混合 SrcAlpha/OneMinusSrcAlpha",
                     Mathf.Abs(src - 1f) < 0.01f && Mathf.Abs(dst - 10f) < 0.01f,
                     "src=" + src + " dst=" + dst);
+            }
+        }
+
+        static void TestRound63Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第63轮：场景内仍是 2 个安全出口", exits != null && exits.Length == 2,
+                "count=" + (exits == null ? -1 : exits.Length));
+
+            ExitDoor east = null, south = null;
+            foreach (var d in exits)
+            {
+                if (d == null) continue;
+                if (d.exitIndex == 0) east = d;
+                if (d.exitIndex == 1) south = d;
+            }
+
+            // 东门（exitIndex=0）继续复用真实门 door_b_variant
+            Check("第63轮：东侧主出口复用真实门扇", east != null && east.existingDoorRoot != null);
+
+            // 南门（exitIndex=1）：仿照东门克隆同一真实门扇，作为独立门体，铰链独立开关
+            Check("第63轮：南侧备用出口存在", south != null);
+            if (south != null)
+            {
+                Check("第63轮：南门挂独立真实门扇（ExitDoorBLeaf）",
+                    south.existingDoorRoot != null && south.existingDoorRoot.name == "ExitDoorBLeaf",
+                    south.existingDoorRoot != null ? south.existingDoorRoot.name : "(null)");
+                var leaf = south.existingDoorRoot;
+                if (leaf != null)
+                {
+                    var col = leaf.GetComponentInChildren<Collider>();
+                    Check("第63轮：南门门扇带碰撞体（关门可阻挡）", col != null && col.enabled);
+                    Check("第63轮：南门铰链开角已设定", Mathf.Abs(south.existingOpenAngle) > 30f,
+                        "angle=" + south.existingOpenAngle.ToString("0.0"));
+                    Vector3 lp = leaf.position;
+                    bool near = Mathf.Abs(lp.x + 1.50f) < 0.10f && Mathf.Abs(lp.z + 7.85f) < 0.10f;
+                    Check("第63轮：南门门扇位于南侧门洞 (-1.50, -7.85)", near, lp.ToString("F2"));
+                    // 复用真门后不再残留自建门框 / 门板基本体
+                    bool builtinLeft = false;
+                    foreach (Transform ch in south.transform)
+                        if (ch != null && (ch.name == "FrameLeft" || ch.name == "FrameRight"
+                            || ch.name == "FrameTop" || ch.name == "DoorPanel" || ch.name == "DoorHandle"))
+                            builtinLeft = true;
+                    Check("第63轮：南门无遗留自建门框 / 门板", !builtinLeft);
+                }
             }
         }
 
