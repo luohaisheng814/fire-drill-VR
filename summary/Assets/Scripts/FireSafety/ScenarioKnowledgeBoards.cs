@@ -36,13 +36,24 @@ namespace FireSafety
         Transform _root;
         bool _subscribed;
 
+        [Header("显隐（第 77 轮）")]
+        [Tooltip("true：进入空地前隐藏情景展板，玩家穿出安全出口后再显示")]
+        public bool revealAfterExit = true;
+        bool _revealed;
+        ExitHub _hub;
+
         public int BoardCount => boards != null ? boards.Length : 0;
         public bool IsBuilt => _root != null;
 
         void Awake()
         {
             EnsureDefaults();
-            Build();
+            if (revealAfterExit)
+            {
+                _hub = FindFirstObjectByType<ExitHub>();
+                if (_hub != null) _hub.onAnyEntered.AddListener(RevealPlaza);
+            }
+            else Build();
             DrillLocale.Changed += OnLocaleChanged;
             _subscribed = true;
         }
@@ -50,8 +61,21 @@ namespace FireSafety
         void OnDestroy()
         {
             if (_subscribed) DrillLocale.Changed -= OnLocaleChanged;
+            if (_hub != null) _hub.onAnyEntered.RemoveListener(RevealPlaza);
             Clear();
         }
+
+        /// <summary>第 77 轮：玩家穿出安全出口到达空地后，显示情景展板。</summary>
+        public void RevealPlaza()
+        {
+            if (_revealed) return;
+            _revealed = true;
+            if (!IsBuilt) Build();
+            if (_root != null) _root.gameObject.SetActive(true);
+        }
+
+        /// <summary>自检 / 探针复位：重新回到「出门前隐藏」状态。</summary>
+        public void ResetReveal() => _revealed = false;
 
         void OnLocaleChanged() { Build(); }
 
@@ -185,6 +209,9 @@ namespace FireSafety
             rootGo.transform.SetParent(transform, false);
             _root = rootGo.transform;
             _built.Add(rootGo);
+
+            // 第 77 轮：出门前隐藏情景展板。
+            if (revealAfterExit && !_revealed) rootGo.SetActive(false);
 
             for (int i = 0; i < boards.Length; i++) BuildOne(boards[i], i);
             Debug.Log("[ScenarioKnowledge] 已生成 " + boards.Length + " 块情景专属展板");

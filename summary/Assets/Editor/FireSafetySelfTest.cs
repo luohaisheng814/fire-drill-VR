@@ -103,8 +103,12 @@ namespace FireSafety.EditorTools
             TestRound73Changes();
             Debug.Log("[TEST] 第74轮 地面路线虚线清除 / 散落杂物清除 / 悬浮杯件移除");
             TestRound74Changes();
-            Debug.Log("[TEST] 第75轮 东侧出口门就位 / 隔断室内门拆除 / 门楣与洞口封板到天花板");
+            Debug.Log("[TEST] 第75轮 东侧出口门就位 / 门楣封板到天花板");
             TestRound75Changes();
+            Debug.Log("[TEST] 第76轮 隔断室内门复位 / 门楣到天花板 / 新区共面冗余墙停用消闪烁");
+            TestRound76Changes();
+            Debug.Log("[TEST] 第77轮 空地知识板出门后再显示（隐藏 → 穿出出口触发）");
+            TestRound77Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4559,26 +4563,117 @@ namespace FireSafety.EditorTools
             Check("第75轮：东侧门楣封板已补到天花板", lintel != null && lintelTop >= 2.90f,
                 "lintelTop=" + lintelTop.ToString("F2"));
 
-            // ③ 隔断室内门 door_a_variant 及其门框已拆除；洞口封板存在并到天花板。
-            bool dividerLeafLeft = false;
+            // 注：隔断室内门的装回与门楣封板由第 76 轮装配 / 断言负责，此处不再断言拆除状态。
+        }
+
+        static void TestRound76Changes()
+        {
+            // ① 隔断室内门 door_a_variant 复位在原门洞 (6.75,4.00)，活动且有渲染器。
+            GameObject dividerLeaf = null;
             foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
                 FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (tr == null) continue;
                 if (tr.name != "door_a_variant") continue;
                 Vector3 p = tr.position;
-                if (Mathf.Abs(p.z - 4.00f) < 0.30f && Mathf.Abs(p.x - 6.75f) < 0.70f) dividerLeafLeft = true;
+                if (Mathf.Abs(p.z - 4.00f) < 0.30f && Mathf.Abs(p.x - 6.75f) < 0.70f) dividerLeaf = tr.gameObject;
             }
-            var dividerSeal = GameObject.Find("R75DividerSeal");
-            float sealTop = 0f;
-            if (dividerSeal != null)
+            bool dividerLeafOk = dividerLeaf != null && dividerLeaf.activeInHierarchy
+                && dividerLeaf.GetComponentInChildren<Renderer>(true) != null;
+            Check("第76轮：隔断室内门已复位就位", dividerLeafOk,
+                dividerLeaf != null ? dividerLeaf.name : "未找到 door_a_variant");
+
+            // ② 门楣封板存在并到天花板（y≈3.00）。
+            var lintel = GameObject.Find("R76DividerDoorLintel");
+            float lintelTop = 0f;
+            if (lintel != null)
             {
-                var sr = dividerSeal.GetComponentInChildren<Renderer>(true);
-                if (sr != null) sealTop = sr.bounds.max.y;
+                var lr = lintel.GetComponentInChildren<Renderer>(true);
+                if (lr != null) lintelTop = lr.bounds.max.y;
             }
-            Check("第75轮：隔断室内门已拆除", !dividerLeafLeft, dividerLeafLeft ? "door_a_variant 仍在" : "已拆除");
-            Check("第75轮：隔断洞口封板已补到天花板", dividerSeal != null && sealTop >= 2.90f,
-                "sealTop=" + sealTop.ToString("F2"));
+            Check("第76轮：隔断门楣封板已补到天花板", lintel != null && lintelTop >= 2.90f,
+                "lintelTop=" + lintelTop.ToString("F2"));
+
+            // ③ 分隔墙平面上共面叠压的原始整面墙已停用，消除新区 Z-fighting 闪烁。
+            int redundantActive = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend == null) continue;
+                var b = rend.bounds;
+                if (Mathf.Abs(b.center.z - 4.00f) > 0.18f) continue;
+                if (b.size.y < 2.0f || b.size.z < 0.16f) continue;
+                bool artWall = tr.name.StartsWith("wall_standard_wood_alt_3") ||
+                    tr.name.StartsWith("wall_standard (") ||
+                    tr.name == "wall_standard_door_frame";
+                // WindowWall_North_Solid 为原北窗封实墙（第 46 轮口径），保留活动，不计入冗余墙。
+                if (!artWall) continue;
+                if (tr.gameObject.activeInHierarchy) redundantActive++;
+            }
+            Check("第76轮：新区共面冗余墙段已停用消闪烁", redundantActive == 0,
+                "active=" + redundantActive);
+
+            // ④ 两条对外疏散出口仍保留，未被本次改动削弱。
+            int exitDoors = 0;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (d != null) exitDoors++;
+            Check("第76轮：两条疏散出口仍保留", exitDoors >= 2, "exits=" + exitDoors);
+        }
+
+        static void TestRound77Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 通用知识墙（PlazaKnowledgeBoard）：出门前不生成 / 隐藏，穿出安全出口后才显示。
+            var walls = UnityEngine.Object.FindObjectsByType<PlazaKnowledgeBoard>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int wallOk = 0;
+            foreach (var w in walls)
+            {
+                if (w == null) continue;
+                InvokeAwake(w);
+                var wallBefore = w.transform.Find("PlazaKnowledgeWall");
+                var floorBefore = w.transform.Find("KnowledgeFloorText");
+                bool hiddenBefore = (wallBefore == null || !wallBefore.gameObject.activeInHierarchy)
+                    && (floorBefore == null || !floorBefore.gameObject.activeInHierarchy);
+                w.RevealPlaza();
+                var wallAfter = w.transform.Find("PlazaKnowledgeWall");
+                var floorAfter = w.transform.Find("KnowledgeFloorText");
+                bool visibleAfter = wallAfter != null && wallAfter.gameObject.activeInHierarchy
+                    && floorAfter != null && floorAfter.gameObject.activeInHierarchy;
+                Check("第77轮：通用知识墙出门后才显示（" + w.name + "）", hiddenBefore && visibleAfter,
+                    "before=" + hiddenBefore + " after=" + visibleAfter);
+                if (hiddenBefore && visibleAfter) wallOk++;
+                w.ResetReveal();
+            }
+            Check("第77轮：全部通用知识板接入出门显隐", walls.Length > 0 && wallOk == walls.Length,
+                "walls=" + walls.Length);
+
+            // ② 情景专属展板（ScenarioKnowledgeBoards）：同样在穿出出口后再显示。
+            var scenarios = UnityEngine.Object.FindObjectsByType<ScenarioKnowledgeBoards>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int scOk = 0;
+            foreach (var s in scenarios)
+            {
+                if (s == null) continue;
+                InvokeAwake(s);
+                var rootBefore = s.transform.Find("ScenarioKnowledgeBoards");
+                bool hiddenBefore = rootBefore == null || !rootBefore.gameObject.activeInHierarchy;
+                s.RevealPlaza();
+                var rootAfter = s.transform.Find("ScenarioKnowledgeBoards");
+                bool visibleAfter = rootAfter != null && rootAfter.gameObject.activeInHierarchy;
+                Check("第77轮：情景展板出门后才显示（" + s.name + "）", hiddenBefore && visibleAfter,
+                    "before=" + hiddenBefore + " after=" + visibleAfter);
+                if (hiddenBefore && visibleAfter) scOk++;
+                s.ResetReveal();
+            }
+            Check("第77轮：全部情景展板接入出门显隐", scenarios.Length > 0 && scOk == scenarios.Length,
+                "scenarios=" + scenarios.Length);
         }
 
         static void Check(string name, bool ok)

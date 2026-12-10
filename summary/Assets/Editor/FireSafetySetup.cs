@@ -44,6 +44,9 @@ namespace FireSafety.EditorTools
         // 第 63 轮：东侧主出口复用的真实门扇（door_b_variant），南侧备用出口克隆同一门扇，样式与开关方式统一。
         const string DoorVariantPrefabPath =
             "Assets/VNB - Office Set/Prefabs/Building/door_b_variant.prefab";
+        // 第 76 轮：分隔墙室内门（door_a_variant）复位用预制体。
+        const string DoorAVariantPrefabPath =
+            "Assets/VNB - Office Set/Prefabs/Building/door_a_variant.prefab";
         const string RefDir = "Assets/Scripts/FireSafety/InputRefs";
 
         const string RigName = "XR Origin (Drill)";
@@ -196,6 +199,23 @@ namespace FireSafety.EditorTools
 
             // 5.8m 第 75 轮：东侧出口门复核装回并封死门洞上方 / 墙顶间隙；拆除隔断室内门并补墙；保留两条疏散出口。
             SetupRound75();
+
+            // 5.8n 第 76 轮：隔断室内门复位并补门楣到天花板；停用分隔墙平面上共面叠压的冗余美术墙，消除新区 Z-fighting 闪烁。
+            SetupRound76();
+
+            // 第 77 轮：空地知识板 / 情景展板出门后再显示（隐藏 → 穿出安全出口触发）。
+            SetupRound77();
+
+            // 5.8o 第 77 轮：恢复原北窗封实墙 WindowWall_North_Solid 的活动状态（第 46 轮口径），
+            // 两个重复副本中只保留一个活动，避免共面叠压；其余冗余墙仍按第 76 轮停用。
+            int northSolid = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || tr.name != "WindowWall_North_Solid") continue;
+                if (northSolid == 0) { tr.gameObject.SetActive(true); northSolid++; }
+                else tr.gameObject.SetActive(false);
+            }
 
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
@@ -5804,6 +5824,149 @@ namespace FireSafety.EditorTools
                 new Vector3(1.20f, 3.00f, 0.12f), wallMat, true);
 
             Debug.Log($"[Setup] ✔ 第 75 轮：东侧出口门就位 {leafRestored} 樘；拆除隔断室内门体 / 门框 {removed} 件；门楣与洞口封板已补到天花板。");
+        }
+
+        // ================================================================
+        // 第 76 轮：隔断室内门复位 + 门楣补到天花板；消除新区分隔墙共面叠压导致的 Z-fighting 闪烁。
+        // 口径：NFTC 101 / NFPC 101 疏散通道净空；分隔墙到天花板 y=3.00 不留透光缝；不削弱两条对外出口。
+        // ================================================================
+        static void SetupRound76()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+
+            // ① 隔断门复位：先移除第 75 轮加的洞口封板，再从 door_a_variant 预制体克隆门扇到原门洞 (6.75,0,4.00)。
+            var oldSeal = GameObject.Find("R75DividerSeal");
+            if (oldSeal != null)
+            {
+                Debug.Log("[Setup] R76 移除 R75DividerSeal，复位隔断门洞");
+                UnityEngine.Object.DestroyImmediate(oldSeal, true);
+            }
+
+            GameObject leaf = GameObject.Find("door_a_variant");
+            int restored = 0;
+            if (leaf == null)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(DoorAVariantPrefabPath);
+                if (prefab != null)
+                    leaf = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            }
+            if (leaf != null)
+            {
+                leaf.SetActive(true);
+                leaf.transform.SetParent(null, true);
+                leaf.transform.position = new Vector3(6.75f, 0f, 4.00f);
+                // 预制体默认即为宽 X、薄 Z 的门扇（平面与分隔墙平行，法向 z），保持单位旋转。
+                leaf.transform.rotation = Quaternion.identity;
+                foreach (var mr in leaf.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    mr.enabled = true;
+                    if (mr.sharedMaterial == null) mr.sharedMaterial = wallMat;
+                }
+                // 按门洞中线对齐门扇（铰链偏置在一侧，整体平移使包围盒中心落在门洞中心）。
+                var rbs = leaf.GetComponentsInChildren<Renderer>(true);
+                if (rbs.Length > 0)
+                {
+                    var lb = rbs[0].bounds;
+                    for (int i = 1; i < rbs.Length; i++) lb.Encapsulate(rbs[i].bounds);
+                    var lc = lb.center;
+                    Vector3 shift = new Vector3(6.75f - lc.x, 0f, 4.00f - lc.z);
+                    foreach (Transform ch in leaf.transform) ch.position += shift;
+                }
+                restored++;
+                Debug.Log($"[Setup] R76 隔断室内门复位：{leaf.name} @(6.75,0,4.00)");
+            }
+            else
+            {
+                Debug.LogWarning("[Setup] R76 未找到 door_a_variant 预制体，隔断门仅保留门楣封板。");
+            }
+
+            // 门楣封板：覆盖门洞上方 2.10~3.00，与分隔墙同色叠压，封死门扇到天花板的透光缝。
+            Boxing(root.transform, "R76DividerDoorLintel",
+                new Vector3(6.75f, 2.55f, 4.00f),
+                new Vector3(1.20f, 0.90f, 0.12f), wallMat, true);
+
+            // ② 新区消闪烁：定制 WingNDivider_West/East 已覆盖分隔墙整面；
+            //    原始美术墙段与定制墙在同一平面（z≈4.00）叠压，运行时出现 Z-fighting 锯齿闪烁。
+            //    停用落在定制墙 x 跨度内的原始整面墙；保留凸出墙面的装饰木柱（s-deco）、
+            //    两条对外出口门框、报警按钮与挂画。
+            // 注意：OfficeWindows 父节点同时承载东窗与纸张区补墙，不能整包停用；
+            // 只停用其子级中与定制分隔墙共面的 WindowWall_North_Solid 实体。
+            var dividerSpans = new List<Vector2>();
+            foreach (var cn in new[] { "WingNDivider_West", "WingNDivider_East" })
+            {
+                var cd = GameObject.Find(cn);
+                var cr = cd != null ? cd.GetComponentInChildren<Renderer>(true) : null;
+                if (cr != null)
+                    dividerSpans.Add(new Vector2(cr.bounds.min.x, cr.bounds.max.x));
+            }
+            bool InsideDividerSpan(float x)
+            {
+                foreach (var s in dividerSpans)
+                    if (x >= s.x - 0.05f && x <= s.y + 0.05f) return true;
+                return false;
+            }
+
+            // 显式保留：自定义分隔墙、隔断门扇/门楣、木装饰柱、东出口门框。
+            bool KeepName(string n)
+            {
+                return n.StartsWith("WingNDivider") || n.StartsWith("R76") ||
+                    n.StartsWith("door_a_variant") || n.Contains("s-deco_wood") ||
+                    n.Contains("door_frame (1)") || n.StartsWith("Alarm") ||
+                    n.StartsWith("R71Painting") || n.StartsWith("R71Lounge") ||
+                    n.StartsWith("R71Plant");
+            }
+
+            int hidden = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (KeepName(tr.name)) continue;
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend == null) continue;
+                var b = rend.bounds;
+                if (Mathf.Abs(b.center.z - 4.00f) > 0.18f) continue;   // 分隔墙平面
+                if (b.size.y < 2.0f) continue;                          // 整面高墙，排除矮件
+                if (b.size.z < 0.16f) continue;                          // 排除薄装饰柱/挂画
+                if (!InsideDividerSpan(b.center.x)) continue;
+                // 仅处理原始美术墙段命名；自定义与家具不命中。
+                // 注意：WindowWall_North_Solid 是原北窗封成的实墙（第 46 轮口径，x −4.75~−2.75），
+                // 必须保留为活动面，不能并入共面冗余墙停用集合。
+                bool artWall = tr.name.StartsWith("wall_standard_wood_alt_3") ||
+                    tr.name.StartsWith("wall_standard (") ||
+                    tr.name == "wall_standard_door_frame";
+                if (!artWall) continue;
+                tr.gameObject.SetActive(false);
+                hidden++;
+                Debug.Log($"[Setup] R76 停用共面冗余墙段 {tr.name} @({b.center.x:0.00},{b.center.z:0.00})，消除 Z-fighting");
+            }
+
+            Debug.Log($"[Setup] ✔ 第 76 轮：隔断室内门复位 {restored} 樘；门楣封板补到天花板；停用共面冗余墙段 {hidden} 件。");
+        }
+
+        static void SetupRound77()
+        {
+            // 第 77 轮：门外空地的通用知识墙与情景展板，在玩家穿出安全出口之前保持隐藏，
+            // 由 ExitHub.onAnyEntered 触发后再显示；此处把显隐开关显式写进场景序列化字段。
+            int walls = 0;
+            foreach (var w in UnityEngine.Object.FindObjectsByType<PlazaKnowledgeBoard>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (w == null) continue;
+                w.revealAfterExit = true;
+                walls++;
+            }
+            int scenarios = 0;
+            foreach (var s in UnityEngine.Object.FindObjectsByType<ScenarioKnowledgeBoards>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (s == null) continue;
+                s.revealAfterExit = true;
+                scenarios++;
+            }
+            Debug.Log($"[Setup] ✔ 第 77 轮：空地知识板出门显隐开关已置位（通用墙 {walls}，情景展板 {scenarios}）。");
         }
 
         static Transform FindTransformExact(string exact)

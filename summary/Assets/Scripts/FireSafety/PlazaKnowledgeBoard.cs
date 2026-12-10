@@ -38,8 +38,15 @@ namespace FireSafety
         [System.NonSerialized] public string[][] panelLines;   // 代码内初始化（交错数组不支持序列化）
         public string floorText = "灭火器四步：提 · 拔 · 握 · 压　｜　疏散：低姿 · 湿毛巾 · 到集合点";
 
+        [Header("显隐（第 77 轮）")]
+        [Tooltip("true：进入空地前隐藏知识墙与地面字，玩家穿出安全出口后再显示")]
+        public bool revealAfterExit = true;
+
         Transform _root;
         readonly System.Collections.Generic.List<Text> _texts = new System.Collections.Generic.List<Text>();
+        readonly System.Collections.Generic.List<GameObject> _revealTargets = new System.Collections.Generic.List<GameObject>();
+        bool _revealed;
+        ExitHub _hub;
 
         /// <summary>自检用：已经生成的文字块数量（标题 + 每块展板 5 行 + 地面字）。</summary>
         public int TextCount => _texts.Count;
@@ -53,7 +60,12 @@ namespace FireSafety
         void Awake()
         {
             ApplyLanguageContent();
-            Build();
+            if (revealAfterExit)
+            {
+                _hub = FindFirstObjectByType<ExitHub>();
+                if (_hub != null) _hub.onAnyEntered.AddListener(RevealPlaza);
+            }
+            else Build();
         }
 
         void OnEnable() { DrillLocale.Changed += Rebuild; }
@@ -62,8 +74,25 @@ namespace FireSafety
         void OnDestroy()
         {
             DrillLocale.Changed -= Rebuild;
+            if (_hub != null) _hub.onAnyEntered.RemoveListener(RevealPlaza);
             DestroyRoot();
         }
+
+        /// <summary>第 77 轮：玩家穿出安全出口到达空地后，显示知识墙与地面字。</summary>
+        public void RevealPlaza()
+        {
+            if (_revealed) return;
+            _revealed = true;
+            if (_root == null && _revealTargets.Count == 0)
+            {
+                ApplyLanguageContent();
+                Build();
+            }
+            foreach (var go in _revealTargets) if (go != null) go.SetActive(true);
+        }
+
+        /// <summary>自检 / 探针复位：重新回到「出门前隐藏」状态。</summary>
+        public void ResetReveal() => _revealed = false;
 
         /// <summary>语言变化：清掉旧展板，按新语言重建成同样的位置布局。</summary>
         void Rebuild()
@@ -77,6 +106,7 @@ namespace FireSafety
         void DestroyRoot()
         {
             _texts.Clear();
+            _revealTargets.Clear();
             if (_root == null) return;
             if (Application.isPlaying) Destroy(_root.gameObject);
             else DestroyImmediate(_root.gameObject);
@@ -226,6 +256,13 @@ namespace FireSafety
                 rootGo.transform.localScale = new Vector3(-1f, 1f, 1f);
             _root = rootGo.transform;
 
+            // 第 77 轮：出门前隐藏知识墙（地面字在 BuildFloorText 中单独登记）。
+            if (revealAfterExit && !_revealed)
+            {
+                rootGo.SetActive(false);
+                _revealTargets.Add(rootGo);
+            }
+
             // 展板沿墙排开：本地 +X 就是「从玩家左边数到右边」（reverseOrder 已处理方向）
             int n = Mathf.Clamp(panelTitles != null ? panelTitles.Length : 0, 1, 3);
             float totalW = n * panelSize.x + (n - 1) * panelGap;
@@ -327,6 +364,11 @@ namespace FireSafety
             // 地面字用世界坐标定位；X 转 -90° 使板面法线朝上（+Y），字头朝 floorTextYaw 方向。
             panel.transform.position = floorTextCenter;
             panel.transform.rotation = Quaternion.Euler(-90f, floorTextYaw, 0f);
+            if (revealAfterExit && !_revealed)
+            {
+                go.SetActive(false);
+                _revealTargets.Add(go);
+            }
             // 地面喷涂：深绿底 + 白字，远看像刷在地砖上的一条标语带
             var bg = go.AddComponent<Image>();
             bg.color = new Color(0.06f, 0.28f, 0.18f, 0.90f);
