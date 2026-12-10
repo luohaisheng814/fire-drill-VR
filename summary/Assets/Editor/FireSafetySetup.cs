@@ -208,6 +208,7 @@ namespace FireSafety.EditorTools
 
             // 第 78 轮：清除大厅桌腿旁错置的白色小垃圾桶（截图红框标记件），保留其余活动垃圾桶与剧情模板。
             SetupRound78();
+            SetupRound79NorthDoor();
 
             // 5.8o 第 77 轮：恢复原北窗封实墙 WindowWall_North_Solid 的活动状态（第 46 轮口径），
             // 两个重复副本中只保留一个活动，避免共面叠压；其余冗余墙仍按第 76 轮停用。
@@ -5990,6 +5991,86 @@ namespace FireSafety.EditorTools
                 removed++;
             }
             Debug.Log($"[Setup] ✔ 第 78 轮：错置小垃圾桶已删除 {removed} 个（目标位置 x≈{tx}, z≈{tz}）。");
+        }
+
+        // ================================================================
+        // 第 79 轮：北侧第二出口（安全出口②）门扇重装与门洞对齐。
+        // 口径：NFTC 303 유도등·유도표지 / NFSC 101 비상구 적치물 금지；门扇样式与东门同一套 door_b_variant。
+        // ================================================================
+        static void SetupRound79NorthDoor()
+        {
+            var doorB = GameObject.Find("ExitDoorB");
+            if (doorB == null)
+            {
+                doorB = new GameObject("ExitDoorB");
+                var comp0 = doorB.AddComponent<ExitDoor>();
+                comp0.exitIndex = 1;
+                comp0.exitLabel = "北侧备用出口";
+                comp0.signText = "安全出口 ②";
+                comp0.enterDistance = 0.9f;
+            }
+            doorB.transform.position = new Vector3(3.60f, 0f, 9.60f);
+            doorB.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            var compB = doorB.GetComponent<ExitDoor>() ?? doorB.AddComponent<ExitDoor>();
+            compB.exitIndex = 1;
+            compB.existingOpenAngle = 95f;
+
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+
+            // 复用既有门扇；缺失则从 door_b_variant 预制体重新克隆（与东门同一套门扇）。
+            // 为保证装配幂等，上一轮装配留下的重建门扇直接销毁，再从预制体全新克隆。
+            var leaf = GameObject.Find("ExitDoorBLeaf");
+            if (leaf != null) UnityEngine.Object.DestroyImmediate(leaf);
+            var prefabLeaf = AssetDatabase.LoadAssetAtPath<GameObject>(DoorVariantPrefabPath);
+            if (prefabLeaf != null) leaf = (GameObject)PrefabUtility.InstantiatePrefab(prefabLeaf);
+            if (leaf == null)
+            {
+                Debug.LogWarning("[Setup] R79 找不到 door_b_variant 预制体，北门保留现状。");
+                return;
+            }
+            leaf.name = "ExitDoorBLeaf";
+            leaf.SetActive(true);
+            leaf.transform.SetParent(doorB.transform, false);
+            // 沿用 R68/R69 验收口径：铰链落在门洞西侧边 x≈2.85，门板向东侧闭合门洞，yaw 180 朝室外。
+            leaf.transform.position = new Vector3(2.85f, 0f, 9.60f);
+            leaf.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            leaf.transform.localScale = Vector3.one;
+
+            // 强制开启全部渲染器 / 碰撞体，补回空材质，避免子件被停用导致门扇从内侧看不见。
+            foreach (var mr in leaf.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                mr.enabled = true;
+                if (mr.sharedMaterial == null) mr.sharedMaterial = wallMat;
+            }
+            foreach (var col in leaf.GetComponentsInChildren<Collider>(true)) col.enabled = true;
+
+            var rbs = leaf.GetComponentsInChildren<Renderer>(true);
+            if (rbs.Length > 0)
+            {
+                var lb = rbs[0].bounds;
+                for (int i = 1; i < rbs.Length; i++) lb.Encapsulate(rbs[i].bounds);
+                Debug.Log($"[Setup] R79 北门门扇就位：中心=({lb.center.x:0.00},{lb.center.y:0.00},{lb.center.z:0.00}) " +
+                    $"尺寸=({lb.size.x:0.00},{lb.size.y:0.00},{lb.size.z:0.00}) 根位置=({leaf.transform.position.x:0.00},{leaf.transform.position.z:0.00})");
+            }
+            compB.existingDoorRoot = leaf.transform;
+            EditorUtility.SetDirty(doorB);
+
+            // 场景守护：第 46 轮北窗封成的实墙 WindowWall_North_Solid 必须挂在活动 OfficeWindows 下并保持开启，
+            // 避免历史重复节点 / 中断装配导致该墙段被停用、自检按活动层级找不到。
+            var activeRoot = GameObject.Find("OfficeWindows");
+            if (activeRoot != null)
+            {
+                foreach (var t in activeRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t != null && t.name == "WindowWall_North_Solid" && !t.gameObject.activeSelf)
+                    {
+                        t.gameObject.SetActive(true);
+                        Debug.Log("[Setup] R79 场景守护：北墙实墙 WindowWall_North_Solid 已恢复为活动态。");
+                    }
+                }
+            }
+            Debug.Log("[Setup] ✔ 第 79 轮：北侧第二出口门扇已按既有样式重装并对齐门洞。");
         }
 
         static Transform FindTransformExact(string exact)

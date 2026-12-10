@@ -111,6 +111,8 @@ namespace FireSafety.EditorTools
             TestRound77Changes();
             Debug.Log("[TEST] 第78轮 错置小垃圾桶清除 / 双出口点击开门命中");
             TestRound78Changes();
+            Debug.Log("[TEST] 第79轮 北侧第二出口门扇重装与门洞对齐");
+            TestRound79Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4707,6 +4709,62 @@ namespace FireSafety.EditorTools
                 var col = d.GetComponentInChildren<Collider>(true);
                 Check("第78轮：出口门可被射线命中（" + d.gameObject.name + "）", col != null,
                     "collider=" + (col != null));
+            }
+        }
+
+        static void TestRound79Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            ExitDoor north = null, east = null;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (d == null) continue;
+                if (d.exitIndex == 1) north = d; else east = d;
+            }
+            Check("第79轮：北侧第二出口（安全出口②）就位", north != null && north.gameObject.activeInHierarchy,
+                "north=" + (north != null));
+
+            // 北门门扇：绑定真实门扇、活动、带启用渲染器与碰撞体；包围盒落在门洞中线附近。
+            if (north != null)
+            {
+                var leaf = north.existingDoorRoot;
+                Check("第79轮：北门已绑定真实门扇", leaf != null, "leaf=" + (leaf != null));
+                if (leaf != null)
+                {
+                    int rendOn = 0, colOn = 0;
+                    Bounds b = new Bounds(leaf.position, Vector3.zero); bool hasB = false;
+                    foreach (var r in leaf.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r == null) continue;
+                        if (r.enabled) rendOn++;
+                        b.Encapsulate(r.bounds); hasB = true;
+                    }
+                    foreach (var c in leaf.GetComponentsInChildren<Collider>(true))
+                        if (c != null && c.enabled) colOn++;
+                    Check("第79轮：北门门扇渲染器在位（" + leaf.name + "）", rendOn >= 1, "renderers=" + rendOn);
+                    Check("第79轮：北门门扇碰撞体在位（" + leaf.name + "）", colOn >= 1, "colliders=" + colOn);
+                    if (hasB)
+                    {
+                        bool centerOk = b.center.x >= 3.00f && b.center.x <= 3.70f &&
+                            b.center.z >= 9.30f && b.center.z <= 9.90f &&
+                            b.center.y >= 0.80f && b.center.y <= 1.20f && b.size.x >= 0.80f;
+                        Check("第79轮：北门门扇包围盒对齐门洞中线", centerOk,
+                            $"center=({b.center.x:0.00},{b.center.y:0.00},{b.center.z:0.00}) size=({b.size.x:0.00},{b.size.y:0.00},{b.size.z:0.00})");
+                    }
+                }
+            }
+
+            // 东门维持既有状态：真实门扇活动、带渲染器与碰撞体。
+            if (east != null && east.existingDoorRoot != null)
+            {
+                int rendOn = east.existingDoorRoot.GetComponentsInChildren<Renderer>(true).Length;
+                int colOn = east.existingDoorRoot.GetComponentsInChildren<Collider>(true).Length;
+                Check("第79轮：东侧出口门扇保持在位", rendOn >= 1 && colOn >= 1,
+                    $"renderers={rendOn} colliders={colOn}");
             }
         }
 
