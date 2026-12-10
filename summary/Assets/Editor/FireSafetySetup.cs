@@ -194,6 +194,9 @@ namespace FireSafety.EditorTools
             // 5.8l 第 74 轮：清除地面路线虚线（横条）与无台面支撑的悬浮杯件；保留剧情锚点、灯具与固定家具。
             SetupRound74();
 
+            // 5.8m 第 75 轮：东侧出口门复核装回并封死门洞上方 / 墙顶间隙；拆除隔断室内门并补墙；保留两条疏散出口。
+            SetupRound75();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -5729,6 +5732,78 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log($"[Setup] ✔ 第 74 轮：路线虚线根 {dashRoots} 个；地面散落杂物 {debris} 件；杯子保留 {cupKept} / 移除悬浮 {cupRemoved}。");
+        }
+
+        // ================================================================
+        // 第 75 轮：东侧出口门装回 + 墙顶间隙封板；拆除隔断室内门并补墙。
+        // 口径：NFTC 101 / NFPC 101 疏散通道与出口前净空；门楣 / 封板到天花板 y=3.00，不留透光缝。
+        // ================================================================
+        static void SetupRound75()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+
+            // ① 东侧出口门（ExitDoor, exitIndex 0，existingDoorRoot=door_b_variant @5.25,1.50）：
+            //    复核门扇 / 门框渲染器与材质，保证门体完整落在门框内；门楣封板补到天花板。
+            ExitDoor eastExit = null;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (d != null && d.exitIndex == 0) { eastExit = d; break; }
+            }
+
+            GameObject eastLeaf = null;
+            if (eastExit != null && eastExit.existingDoorRoot != null)
+                eastLeaf = eastExit.existingDoorRoot.gameObject;
+            if (eastLeaf == null) eastLeaf = GameObject.Find("door_b_variant");
+
+            int leafRestored = 0;
+            if (eastLeaf != null)
+            {
+                eastLeaf.SetActive(true);
+                foreach (var mr in eastLeaf.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    mr.enabled = true;
+                    if (mr.sharedMaterial == null) mr.sharedMaterial = wallMat;
+                }
+                leafRestored++;
+                Debug.Log($"[Setup] R75 东侧出口门复核就位：{eastLeaf.name} @({eastLeaf.transform.position.x:0.00},{eastLeaf.transform.position.z:0.00})");
+            }
+            else
+            {
+                Debug.LogWarning("[Setup] R75 未找到东侧出口门扇（door_b_variant），仅补门楣封板。");
+            }
+
+            // 门楣封板：覆盖门洞上方 2.04~3.00，与左右墙体同色叠压，消除门楣到天花板的透光缝。
+            Boxing(root.transform, "R75EastDoorLintel",
+                new Vector3(5.25f, 2.52f, 1.00f),
+                new Vector3(0.12f, 0.96f, 1.20f), wallMat, true);
+
+            // ② 拆除隔断室内门（door_a_variant @6.75,4.00）及其门框；洞口用同色墙封板补到天花板。
+            //    只动 z≈4.00、x≈6.2~7.3 这一组，保护东侧出口门框与北门隔断门框。
+            int removed = 0;
+            Vector3 dividerCenter = new Vector3(6.75f, 0f, 4.00f);
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                Vector3 p = tr.position;
+                bool isLeaf = tr.name == "door_a_variant";
+                bool isFrame = tr.name == "Door Frame"
+                    && Mathf.Abs(p.z - 4.00f) < 0.30f && Mathf.Abs(p.x - 6.75f) < 0.70f;
+                if (!isLeaf && !isFrame) continue;
+                Debug.Log($"[Setup] R75 拆除隔断室内门体 {tr.name} @({p.x:0.00},{p.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                removed++;
+            }
+
+            // 洞口封板：宽 1.20（覆盖门洞 x 6.15~7.35）、高 3.00、厚 0.12，与隔断墙同色。
+            Boxing(root.transform, "R75DividerSeal",
+                new Vector3(6.75f, 1.50f, 4.00f),
+                new Vector3(1.20f, 3.00f, 0.12f), wallMat, true);
+
+            Debug.Log($"[Setup] ✔ 第 75 轮：东侧出口门就位 {leafRestored} 樘；拆除隔断室内门体 / 门框 {removed} 件；门楣与洞口封板已补到天花板。");
         }
 
         static Transform FindTransformExact(string exact)

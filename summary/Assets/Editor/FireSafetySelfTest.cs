@@ -103,6 +103,8 @@ namespace FireSafety.EditorTools
             TestRound73Changes();
             Debug.Log("[TEST] 第74轮 地面路线虚线清除 / 散落杂物清除 / 悬浮杯件移除");
             TestRound74Changes();
+            Debug.Log("[TEST] 第75轮 东侧出口门就位 / 隔断室内门拆除 / 门楣与洞口封板到天花板");
+            TestRound75Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4524,6 +4526,59 @@ namespace FireSafety.EditorTools
                 if (tr != null && tr.name.StartsWith("Route70") && tr.name.Contains("_")) anchors++;
             }
             Check("第74轮：逃生路线锚点链保留", anchors > 0, "anchors=" + anchors);
+        }
+
+        static void TestRound75Changes()
+        {
+            // ① 东侧出口门（exitIndex 0）门扇就位：ExitDoor 绑定 existingDoorRoot，或 door_b_variant 活动且有渲染器。
+            ExitDoor eastExit = null;
+            int exitDoors = 0;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (d == null) continue;
+                exitDoors++;
+                if (d.exitIndex == 0) eastExit = d;
+            }
+            var eastLeaf = eastExit != null && eastExit.existingDoorRoot != null
+                ? eastExit.existingDoorRoot.gameObject : GameObject.Find("door_b_variant");
+            bool eastLeafOk = eastLeaf != null && eastLeaf.activeInHierarchy
+                && eastLeaf.GetComponentInChildren<Renderer>(true) != null;
+            Check("第75轮：东侧出口门门扇就位", eastLeafOk,
+                eastLeaf != null ? eastLeaf.name : "未找到门扇");
+            Check("第75轮：两条疏散出口仍保留", exitDoors >= 2, "exits=" + exitDoors);
+
+            // ② 东侧门楣封板存在并到天花板（y≈3.00）。
+            var lintel = GameObject.Find("R75EastDoorLintel");
+            float lintelTop = 0f;
+            if (lintel != null)
+            {
+                var lr = lintel.GetComponentInChildren<Renderer>(true);
+                if (lr != null) lintelTop = lr.bounds.max.y;
+            }
+            Check("第75轮：东侧门楣封板已补到天花板", lintel != null && lintelTop >= 2.90f,
+                "lintelTop=" + lintelTop.ToString("F2"));
+
+            // ③ 隔断室内门 door_a_variant 及其门框已拆除；洞口封板存在并到天花板。
+            bool dividerLeafLeft = false;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (tr.name != "door_a_variant") continue;
+                Vector3 p = tr.position;
+                if (Mathf.Abs(p.z - 4.00f) < 0.30f && Mathf.Abs(p.x - 6.75f) < 0.70f) dividerLeafLeft = true;
+            }
+            var dividerSeal = GameObject.Find("R75DividerSeal");
+            float sealTop = 0f;
+            if (dividerSeal != null)
+            {
+                var sr = dividerSeal.GetComponentInChildren<Renderer>(true);
+                if (sr != null) sealTop = sr.bounds.max.y;
+            }
+            Check("第75轮：隔断室内门已拆除", !dividerLeafLeft, dividerLeafLeft ? "door_a_variant 仍在" : "已拆除");
+            Check("第75轮：隔断洞口封板已补到天花板", dividerSeal != null && sealTop >= 2.90f,
+                "sealTop=" + sealTop.ToString("F2"));
         }
 
         static void Check(string name, bool ok)
