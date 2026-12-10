@@ -191,6 +191,9 @@ namespace FireSafety.EditorTools
             // 5.8k 第 73 轮：分隔门洞 approach 清障；新区散落杂物兜底清除；门洞装饰板复核。
             SetupRound73();
 
+            // 5.8l 第 74 轮：清除地面路线虚线（横条）与无台面支撑的悬浮杯件；保留剧情锚点、灯具与固定家具。
+            SetupRound74();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -5567,6 +5570,8 @@ namespace FireSafety.EditorTools
                                && b.min.z < 4.20f && b.max.z > 2.80f;
                 if (!inApproach) continue;
                 string n = tr.name;
+                // 保护场景根节点（FireSafety）：不能仅凭子级碰撞体包围盒把整棵根树拆掉。
+                if (tr.parent == null || n == "FireSafety") continue;
                 bool keep = n.StartsWith("Route") || n.Contains("Blocker")
                     || n.Contains("Floor") || n.Contains("floor")
                     || n.Contains("Wall") || n.Contains("Divider")
@@ -5614,6 +5619,116 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log($"[Setup] ✔ 第 73 轮：分隔门洞 approach 摆设 {approachRemoved} 件；新区散落杂物 {debris} 件；门洞装饰板 {decoRemoved} 块。");
+        }
+
+        static void SetupRound74()
+        {
+            // ① 清除地面路线虚线（{line}_Dash 立方块及其线根）。运行时路线引导只依赖 Route 锚点链，
+            //    不引用虚线根节点；虚线无碰撞体，拆除不影响通行与灭火交互。
+            int dashRoots = 0;
+            var dashRootSet = new HashSet<GameObject>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.name.EndsWith("_Dash")) continue;
+                var root = tr.parent != null ? tr.parent.gameObject : tr.gameObject;
+                if (dashRootSet.Add(root))
+                {
+                    Debug.Log($"[Setup] R74 清除地面路线虚线根 {root.name}");
+                    UnityEngine.Object.DestroyImmediate(root, true);
+                    dashRoots++;
+                }
+            }
+
+            // ② 情景火源道具（烧焦纸箱 / 散落文件 / 纸箱 / 纸张残骸等）归属各起火现场，
+            //    停用情景变体的隐藏副本（父级未激活）一律保留；本轮不清地面剧情道具。
+            int debris = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (!tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name;
+                bool underFire = false;
+                for (var up = tr.parent; up != null; up = up.parent)
+                {
+                    string un = up.name;
+                    if (un.Contains("Fire") || un.Contains("Story") || un.Contains("Scenario") || un.Contains("Route"))
+                    { underFire = true; break; }
+                }
+                // 仅兜底拆除遗留的木板 / 碎片命名杂物；火源剧情道具与隐藏变体保留。
+                bool loose = !underFire && (n.StartsWith("Plank_") || n.StartsWith("Debris_"));
+                if (!loose) continue;
+                Debug.Log($"[Setup] R74 清除地面遗留杂物 {n} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                debris++;
+            }
+
+            // ③ 杯子 / 马克杯：有桌椅 / 台面支撑的保留；悬空无支撑的悬浮杯件移除。
+            //    支撑面取碰撞体边界；台面无碰撞体时退化为渲染器边界；挂在家具层级内的视为有支撑。
+            bool IsFurniture(string n)
+            {
+                return n.Contains("desk") || n.Contains("table") || n.Contains("counter")
+                    || n.Contains("cabinet") || n.Contains("cupboard") || n.Contains("workbench")
+                    || n.Contains("sideboard") || n.Contains("credenza") || n.Contains("lounge")
+                    || n.Contains("shelf") || n.Contains("microwave");
+            }
+
+            var surfaces = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!IsFurniture(tr.name.ToLowerInvariant())) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col != null) { surfaces.Add(col.bounds); continue; }
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend != null) surfaces.Add(rend.bounds);
+            }
+
+            int cupKept = 0, cupRemoved = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (!tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                if (!n.Contains("cup") && !n.Contains("mug")) continue;
+                var p = tr.position;
+
+                bool supported = false;
+                // R68 随台面一起平移过来的 _Copy 杯件保留（与茶水间台面同组迁移）。
+                if (n.Contains("_copy")) supported = true;
+                for (var up = tr.parent; up != null && !supported; up = up.parent)
+                {
+                    if (IsFurniture(up.name.ToLowerInvariant())) { supported = true; break; }
+                }
+                if (!supported)
+                {
+                    foreach (var b in surfaces)
+                    {
+                        float top = b.max.y;
+                        if (top < p.y - 0.62f || top > p.y + 0.15f) continue;
+                        float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x);
+                        float dz = Mathf.Max(b.min.z - p.z, 0f, p.z - b.max.z);
+                        if (Mathf.Sqrt(dx * dx + dz * dz) <= 0.45f) { supported = true; break; }
+                    }
+                }
+
+                if (supported)
+                {
+                    cupKept++;
+                    Debug.Log($"[Setup] R74 保留台面支撑杯件 {tr.name} @({p.x:0.00},{p.z:0.00})");
+                }
+                else
+                {
+                    cupRemoved++;
+                    Debug.Log($"[Setup] R74 移除悬浮杯件 {tr.name} @({p.x:0.00},{p.z:0.00})");
+                    UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                }
+            }
+
+            Debug.Log($"[Setup] ✔ 第 74 轮：路线虚线根 {dashRoots} 个；地面散落杂物 {debris} 件；杯子保留 {cupKept} / 移除悬浮 {cupRemoved}。");
         }
 
         static Transform FindTransformExact(string exact)

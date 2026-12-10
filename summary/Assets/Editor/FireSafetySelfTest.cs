@@ -101,6 +101,8 @@ namespace FireSafety.EditorTools
             TestVrConfiguration();
             Debug.Log("[TEST] 第73轮 重开语言确认弹窗 / 门洞 approach 与新区摆设净空");
             TestRound73Changes();
+            Debug.Log("[TEST] 第74轮 地面路线虚线清除 / 散落杂物清除 / 悬浮杯件移除");
+            TestRound74Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -2902,12 +2904,17 @@ namespace FireSafety.EditorTools
             Check("第55轮：判定边界——烟层低到 1.25 m 即蔓延",
                 route.JudgeFireStage(100f, 0.6f, 1.25f) == PaperRouteScenario.FireStage.Developed);
 
-            var doorLine = GameObject.Find("PaperRouteLine_Door");
-            var bypassLine = GameObject.Find("PaperRouteLine_Bypass");
-            Check("第55轮：经门路线地面线已生成", doorLine != null && doorLine.transform.childCount >= 10,
-                doorLine != null ? "dash=" + doorLine.transform.childCount : "null");
-            Check("第55轮：绕行路线地面线已生成", bypassLine != null && bypassLine.transform.childCount >= 8,
-                bypassLine != null ? "dash=" + bypassLine.transform.childCount : "null");
+            // 第 74 轮：地面虚线视觉已按要求清除；路线判定只依赖锚点链，此处校验锚点保留。
+            int doorAnchors = 0, bypassAnchors = 0;
+            foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (t == null) continue;
+                if (t.name.StartsWith("PaperRouteDoor_")) doorAnchors++;
+                else if (t.name.StartsWith("PaperRouteBypass_")) bypassAnchors++;
+            }
+            Check("第55轮：经门路线锚点链保留", doorAnchors >= 4, "anchors=" + doorAnchors);
+            Check("第55轮：绕行路线锚点链保留", bypassAnchors >= 3, "anchors=" + bypassAnchors);
             // 第 60 轮：走廊立式知识牌已删除，消防口径统一放到两门后的广场知识墙（见第28/60轮校验）。
             Check("第55轮：走廊立式知识牌已移除（第60轮）", GameObject.Find("PaperRouteKnowledgePlaque") == null);
         }
@@ -2996,19 +3003,19 @@ namespace FireSafety.EditorTools
                 pan != null && (pan.blockers[1] as BoxCollider) != null
                 && (pan.blockers[1] as BoxCollider).size.x >= 2.4f);
 
-            var elLineA = GameObject.Find("Route57Line_Electrical_A");
-            var elLineB = GameObject.Find("Route57Line_Electrical_B");
-            var panLineA = GameObject.Find("Route57Line_Pantry_A");
-            var panLineB = GameObject.Find("Route57Line_Pantry_B");
-            Check("第57轮：四条新路线地面虚线已生成",
-                elLineA != null && elLineA.transform.childCount >= 8
-                && elLineB != null && elLineB.transform.childCount >= 6
-                && panLineA != null && panLineA.transform.childCount >= 6
-                && panLineB != null && panLineB.transform.childCount >= 6,
-                "dash=" + (elLineA != null ? elLineA.transform.childCount : -1) + "/"
-                + (elLineB != null ? elLineB.transform.childCount : -1) + "/"
-                + (panLineA != null ? panLineA.transform.childCount : -1) + "/"
-                + (panLineB != null ? panLineB.transform.childCount : -1));
+            // 第 74 轮：地面虚线视觉已清除；四条新路线的锚点链必须保留，供运行时引导与退出判定。
+            int elAnchors = 0, paperAnchors = 0, panAnchors = 0;
+            foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (t == null) continue;
+                if (t.name.StartsWith("Route70Electrical_B_")) elAnchors++;
+                else if (t.name.StartsWith("Route70Paper_B_")) paperAnchors++;
+                else if (t.name.StartsWith("Route70Pantry_B_")) panAnchors++;
+            }
+            Check("第57轮：电气路线锚点链保留", elAnchors >= 6, "anchors=" + elAnchors);
+            Check("第57轮：纸张路线锚点链保留", paperAnchors >= 7, "anchors=" + paperAnchors);
+            Check("第57轮：茶水间路线锚点链保留", panAnchors >= 5, "anchors=" + panAnchors);
 
             // 第 60 轮：走廊立式知识牌已删除，情景口径以广场知识墙为准。
             Check("第57轮：电气/茶水间走廊立式知识牌已移除（第60轮）",
@@ -4427,6 +4434,96 @@ namespace FireSafety.EditorTools
                 }
             }
             Check("第73轮：分隔门洞 approach 无静态家具遮挡", blockers.Count == 0, string.Join("; ", blockers));
+        }
+
+        static void TestRound74Changes()
+        {
+            // ① 场景中不存在活动的路线虚线立方块（*_Dash，地面横条）
+            var dash = new List<string>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr != null && tr.name.EndsWith("_Dash"))
+                    dash.Add(tr.name + "@" + tr.position.ToString("F2"));
+            }
+            Check("第74轮：地面路线虚线（横条）已清除", dash.Count == 0, string.Join("; ", dash));
+
+            // ② 遗留木板 / 碎片杂物已兜底清除；火源剧情道具（纸片 / 烧焦盒 / 纸箱）归属起火现场，保留。
+            var debris = new List<string>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name;
+                bool underFire = false;
+                for (var up = tr.parent; up != null; up = up.parent)
+                {
+                    string un = up.name;
+                    if (un.Contains("Fire") || un.Contains("Story") || un.Contains("Scenario") || un.Contains("Route"))
+                    { underFire = true; break; }
+                }
+                bool loose = !underFire && (n.StartsWith("Plank_") || n.StartsWith("Debris_"));
+                if (loose) debris.Add(n + "@" + tr.position.ToString("F2"));
+            }
+            Check("第74轮：地面遗留木板/碎片杂物已清除", debris.Count == 0, string.Join("; ", debris));
+            Check("第74轮：情景一火源剧情道具保留",
+                GameObject.Find("CharredBox") != null && GameObject.Find("ScatteredPapers") != null);
+
+            // ③ 无桌椅 / 台面支撑的悬浮杯件已移除（复算支撑面口径与装配脚本一致：碰撞体/渲染器边界 + 家具层级）
+            bool IsR74Furniture(string n)
+            {
+                return n.Contains("desk") || n.Contains("table") || n.Contains("counter")
+                    || n.Contains("cabinet") || n.Contains("cupboard") || n.Contains("workbench")
+                    || n.Contains("sideboard") || n.Contains("credenza") || n.Contains("lounge")
+                    || n.Contains("shelf") || n.Contains("microwave");
+            }
+            var surfaces = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (!IsR74Furniture(tr.name.ToLowerInvariant())) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col != null) { surfaces.Add(col.bounds); continue; }
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend != null) surfaces.Add(rend.bounds);
+            }
+            var floating = new List<string>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name.ToLowerInvariant();
+                if (!n.Contains("cup") && !n.Contains("mug")) continue;
+                var p = tr.position;
+                bool supported = n.Contains("_copy");
+                for (var up = tr.parent; up != null && !supported; up = up.parent)
+                {
+                    if (IsR74Furniture(up.name.ToLowerInvariant())) { supported = true; break; }
+                }
+                if (!supported)
+                {
+                    foreach (var b in surfaces)
+                    {
+                        float top = b.max.y;
+                        if (top < p.y - 0.62f || top > p.y + 0.15f) continue;
+                        float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x);
+                        float dz = Mathf.Max(b.min.z - p.z, 0f, p.z - b.max.z);
+                        if (Mathf.Sqrt(dx * dx + dz * dz) <= 0.45f) { supported = true; break; }
+                    }
+                }
+                if (!supported) floating.Add(tr.name + "@" + p.ToString("F2"));
+            }
+            Check("第74轮：悬浮杯件已移除", floating.Count == 0, string.Join("; ", floating));
+
+            // ④ 逃生路线锚点链保留（运行时引导与退出判定依赖空锚点对象，不依赖虚线视觉）
+            int anchors = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr != null && tr.name.StartsWith("Route70") && tr.name.Contains("_")) anchors++;
+            }
+            Check("第74轮：逃生路线锚点链保留", anchors > 0, "anchors=" + anchors);
         }
 
         static void Check(string name, bool ok)
