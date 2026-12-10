@@ -188,6 +188,9 @@ namespace FireSafety.EditorTools
             // 5.8j 第 72 轮：新翼区西墙 / 东墙两侧各补一个壁挂手动报警按钮；汇总全部报警点接入流程。
             SetupRound72();
 
+            // 5.8k 第 73 轮：分隔门洞 approach 清障；新区散落杂物兜底清除；门洞装饰板复核。
+            SetupRound73();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -5540,6 +5543,77 @@ namespace FireSafety.EditorTools
 
             Debug.Log($"[Setup] ✔ 第 72 轮：布局清障（中桌 1 张 / 门洞装饰板 {decoRemoved} 块）；"
                 + "新翼区西墙 / 东墙壁挂报警按钮各一处；报警点共 7 处。");
+        }
+
+        // ================================================================
+        // 第 73 轮：分隔门洞 approach 清障 + 新区摆设复核。
+        // 依据：NFTC 101 / NFPC 101 대피로·비상구 앞 적치물 금지；국민안전24 대피로 확보·유지。
+        //   · 分隔门洞（x -1.00~1.00、z≈4.00）approach 范围内不得残留圆桌 / 绿植等静态家具；
+        //   · 新区（z 4.0~9.6）散落木板 / 纸箱 / 废纸再次兜底清除；
+        //   · 门洞范围内的木纹装饰板再次清除（与第 72 轮同口径）。
+        // ================================================================
+        static void SetupRound73()
+        {
+            // ① 分隔门洞 approach：x[-1.20,1.20]、z[2.80,4.20] 内的静态家具（圆桌 / 绿植等）一律拆除。
+            int approachRemoved = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col == null) continue;
+                var b = col.bounds;
+                bool inApproach = b.min.x < 1.20f && b.max.x > -1.20f
+                               && b.min.z < 4.20f && b.max.z > 2.80f;
+                if (!inApproach) continue;
+                string n = tr.name;
+                bool keep = n.StartsWith("Route") || n.Contains("Blocker")
+                    || n.Contains("Floor") || n.Contains("floor")
+                    || n.Contains("Wall") || n.Contains("Divider")
+                    || n.Contains("Door") || n.Contains("Lintel") || n.Contains("Jamb");
+                if (keep) continue;
+                Debug.Log($"[Setup] R73 清除分隔门洞 approach 摆设 {n} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                approachRemoved++;
+            }
+
+            // ② 新区散落杂物兜底：木板 / 纸箱 / 废纸 / 烧焦盒（剧情路由构件、灯具、固定家具保留）。
+            int debris = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                var p = tr.position;
+                if (p.z <= 4.0f || p.z >= 9.6f) continue;
+                string n = tr.name;
+                bool loose = n.StartsWith("RouteBox_") || n.StartsWith("RoutePaper_")
+                          || n.StartsWith("Plank_") || n.StartsWith("Debris_")
+                          || n.StartsWith("Scattered") || n.StartsWith("Charred")
+                          || n.StartsWith("CasePaper") || n.StartsWith("Cardboard");
+                if (!loose) continue;
+                Debug.Log($"[Setup] R73 清除新区散落杂物 {n} @({p.x:0.00},{p.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                debris++;
+            }
+
+            // ③ 门洞范围内的木纹装饰板再次清除（R72 同口径）。
+            int decoRemoved = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (!tr.name.StartsWith("wall_standard_s-deco_wood")) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col == null) continue;
+                var b = col.bounds;
+                bool inDoorway = b.min.x < 1.05f && b.max.x > -1.05f && b.min.z > 3.4f && b.max.z < 4.6f;
+                if (!inDoorway) continue;
+                Debug.Log($"[Setup] R73 清除门洞装饰板 {tr.name} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                decoRemoved++;
+            }
+
+            Debug.Log($"[Setup] ✔ 第 73 轮：分隔门洞 approach 摆设 {approachRemoved} 件；新区散落杂物 {debris} 件；门洞装饰板 {decoRemoved} 块。");
         }
 
         static Transform FindTransformExact(string exact)

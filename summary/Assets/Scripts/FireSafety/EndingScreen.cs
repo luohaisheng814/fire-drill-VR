@@ -184,14 +184,12 @@ namespace FireSafety
             Debug.Log("[Ending] 结束页已缩到右下角「重新演练 / 选择情景」入口");
         }
 
-        /// <summary>重新演练：重载当前场景，回到初始状态。</summary>
+        /// <summary>重新演练：第 73 轮先弹语言确认弹窗（维持现有语言 / 重新选择语言），不再直接重载场景。</summary>
         public void Restart()
         {
             Play("Sounds/SFX/ui_click", 0.7f);
             onRestarted?.Invoke();
-            var scene = SceneManager.GetActiveScene();
-            if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
-            else SceneManager.LoadScene(scene.name);
+            RestartLocaleDialog.Open();
         }
 
         // ---------------- 成绩 ----------------

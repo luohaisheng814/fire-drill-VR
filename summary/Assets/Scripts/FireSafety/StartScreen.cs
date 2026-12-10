@@ -620,13 +620,11 @@ namespace FireSafety
             Debug.Log("[StartScreen] 已切换为结算面板。");
         }
 
-        /// <summary>结算面板上的「重新演练」：重载当前场景，回到初始状态。</summary>
+        /// <summary>结算面板上的「重新演练」：第 73 轮先弹语言确认弹窗——维持现有语言直接开局，重新选择语言则回到语言面板。</summary>
         public void RestartDrill()
         {
             PlayClick();
-            var scene = SceneManager.GetActiveScene();
-            if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
-            else SceneManager.LoadScene(scene.name);
+            RestartLocaleDialog.Open();
         }
 
         void PlaceInFrontOfCamera(float distance)

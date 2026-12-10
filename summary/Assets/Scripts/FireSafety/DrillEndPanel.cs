@@ -133,12 +133,7 @@ namespace FireSafety
 
             _retryBtn = MakeButton(panel.transform, "", new Vector2(-250, -652), new Vector2(430, 84),
                                    new Color(0.12f, 0.36f, 0.22f));
-            _retryBtn.onClick.AddListener(() =>
-            {
-                var scene = SceneManager.GetActiveScene();
-                if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
-                else SceneManager.LoadScene(scene.name);
-            });
+            _retryBtn.onClick.AddListener(() => RestartLocaleDialog.Open());
 
             _closeBtn = MakeButton(panel.transform, "", new Vector2(250, -652), new Vector2(430, 84),
                                    new Color(0.16f, 0.22f, 0.34f));

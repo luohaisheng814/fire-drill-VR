@@ -99,6 +99,8 @@ namespace FireSafety.EditorTools
             TestRound63Changes();
             Debug.Log("[TEST] >> VRConfig");
             TestVrConfiguration();
+            Debug.Log("[TEST] 第73轮 重开语言确认弹窗 / 门洞 approach 与新区摆设净空");
+            TestRound73Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4360,6 +4362,71 @@ namespace FireSafety.EditorTools
             Check("第42轮：三情景专属知识立牌仍在（与第 28 轮通用知识墙并存）",
                   UnityEngine.Object.FindFirstObjectByType<ScenarioKnowledgeBoards>() != null
                   && UnityEngine.Object.FindFirstObjectByType<PlazaKnowledgeBoard>() != null);
+        }
+
+        // ------------------------------------------------------------
+        // 第 73 轮：重开演练语言确认弹窗；分隔门洞 approach 与新区摆设净空复核
+        // ------------------------------------------------------------
+        static void TestRound73Changes()
+        {
+            // ① 三个重开入口都先弹语言确认弹窗，不再直接重载场景
+            var startSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/StartScreen.cs");
+            var endSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/EndingScreen.cs");
+            var panelSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/DrillEndPanel.cs");
+            Check("第73轮：StartScreen 重开不再直接 LoadScene", !startSrc.Contains("LoadScene"));
+            Check("第73轮：EndingScreen 重开不再直接 LoadScene", !endSrc.Contains("LoadScene"));
+            Check("第73轮：DrillEndPanel 重开不再直接 LoadScene", !panelSrc.Contains("LoadScene"));
+            Check("第73轮：StartScreen 接入重开语言弹窗", startSrc.Contains("RestartLocaleDialog.Open()"));
+            Check("第73轮：EndingScreen 接入重开语言弹窗", endSrc.Contains("RestartLocaleDialog.Open()"));
+            Check("第73轮：DrillEndPanel 接入重开语言弹窗", panelSrc.Contains("RestartLocaleDialog.Open()"));
+
+            var flowType = typeof(RestartFlow);
+            var reopenProp = flowType.GetProperty("ReopenLanguagePanel", BindingFlags.Public | BindingFlags.Static);
+            var reopenField = flowType.GetField("ReopenLanguagePanel", BindingFlags.Public | BindingFlags.Static);
+            Check("第73轮：RestartFlow 提供 ReopenLanguagePanel 静态标志",
+                (reopenProp != null && reopenProp.PropertyType == typeof(bool))
+                || (reopenField != null && reopenField.FieldType == typeof(bool)));
+            var restartMethod = flowType.GetMethod("RestartScene", BindingFlags.Public | BindingFlags.Static);
+            Check("第73轮：RestartFlow 提供 RestartScene(bool) 重载", restartMethod != null);
+
+            var langSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/LanguageSelectScreen.cs");
+            Check("第73轮：语言面板消费 ReopenLanguagePanel 标志",
+                langSrc.Contains("RestartFlow.ReopenLanguagePanel"));
+
+            // ② 弹窗运行时构建：两个分支按钮，文案随 DrillLocale
+            var dialogGo = new GameObject("TEST_R73_Dialog");
+            var dialog = dialogGo.AddComponent<RestartLocaleDialog>();
+            dialog.Show();
+            Check("第73轮：重开弹窗打开", dialog.IsOpen);
+            Check("第73轮：弹窗两个分支按钮", dialog.ButtonCount == 2, "count=" + dialog.ButtonCount);
+            bool hasKeep = false, hasReselect = false;
+            foreach (var b in dialog.GetComponentsInChildren<Button>(true))
+            {
+                var t = b.GetComponentInChildren<Text>();
+                if (t == null) continue;
+                if (t.text.Contains("维持") || t.text.Contains("Keep")) hasKeep = true;
+                if (t.text.Contains("重新选择") || t.text.Contains("Choose")) hasReselect = true;
+            }
+            Check("第73轮：弹窗含「维持现有语言」分支", hasKeep);
+            Check("第73轮：弹窗含「重新选择语言」分支", hasReselect);
+            UnityEngine.Object.DestroyImmediate(dialogGo);
+
+            // ③ 分隔门洞 approach（x[-1.20,1.20]、z[2.80,4.20]）静态家具净空
+            var blockers = new List<string>();
+            foreach (var col in UnityEngine.Object.FindObjectsByType<Collider>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (col == null || col.isTrigger) continue;
+                var b = col.bounds;
+                if (b.min.x < 1.20f && b.max.x > -1.20f && b.min.z < 4.20f && b.max.z > 2.80f)
+                {
+                    string n = col.gameObject.name;
+                    bool route = n.StartsWith("Route") || n.Contains("Blocker") || n.Contains("Floor")
+                        || n.Contains("floor") || n.Contains("Wall") || n.Contains("Divider");
+                    if (!route) blockers.Add(n + "@" + b.center.ToString("F2"));
+                }
+            }
+            Check("第73轮：分隔门洞 approach 无静态家具遮挡", blockers.Count == 0, string.Join("; ", blockers));
         }
 
         static void Check(string name, bool ok)

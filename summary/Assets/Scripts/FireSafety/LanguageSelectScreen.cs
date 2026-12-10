@@ -51,7 +51,11 @@ namespace FireSafety
         void Awake()
         {
             Instance = this;
-            if (showOnlyOncePerRun && _shownThisRun) return;
+            // 第 73 轮：重开演练时选择「重新选择语言」会置位 ReopenLanguagePanel，
+            // 本次运行即使已经弹过语言页，也要重新拦住开始界面；进入后立刻消费清零。
+            bool forceShow = RestartFlow.ReopenLanguagePanel;
+            RestartFlow.ReopenLanguagePanel = false;
+            if (showOnlyOncePerRun && _shownThisRun && !forceShow) return;
             _shownThisRun = true;
 
             if (hideStartScreen)
