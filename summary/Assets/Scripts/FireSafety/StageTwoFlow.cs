@@ -439,7 +439,8 @@ namespace FireSafety
 
             if (smoke != null) smoke.Stop();
             // 情形 1 不生成门前火源；不要调用 Extinguish()，否则会触发 onExtinguished → Unlock() 自动开门
-            if (exitDoor != null) exitDoor.UnlockSilently();
+            if (hub != null) hub.UnlockAll();
+            else if (exitDoor != null) exitDoor.UnlockSilently();
             if (arrows != null) arrows.BeginExitGuidance();
 
             Hint("出口前没有火焰：走近安全出口，右击门扇把门打开，走出门到集合点", true);

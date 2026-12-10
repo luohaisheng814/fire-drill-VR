@@ -206,6 +206,9 @@ namespace FireSafety.EditorTools
             // 第 77 轮：空地知识板 / 情景展板出门后再显示（隐藏 → 穿出安全出口触发）。
             SetupRound77();
 
+            // 第 78 轮：清除大厅桌腿旁错置的白色小垃圾桶（截图红框标记件），保留其余活动垃圾桶与剧情模板。
+            SetupRound78();
+
             // 5.8o 第 77 轮：恢复原北窗封实墙 WindowWall_North_Solid 的活动状态（第 46 轮口径），
             // 两个重复副本中只保留一个活动，避免共面叠压；其余冗余墙仍按第 76 轮停用。
             int northSolid = 0;
@@ -5967,6 +5970,26 @@ namespace FireSafety.EditorTools
                 scenarios++;
             }
             Debug.Log($"[Setup] ✔ 第 77 轮：空地知识板出门显隐开关已置位（通用墙 {walls}，情景展板 {scenarios}）。");
+        }
+
+        static void SetupRound78()
+        {
+            // 第 78 轮：大厅桌腿旁错置的白色小垃圾桶（截图红框标记）。
+            // 按名称 + 位置双重匹配精确删除；其余活动垃圾桶与 Story 模板内隐藏件一律保留。
+            const string targetName = "small_trash_bin (2)";
+            const float tx = -4.67f, tz = 1.78f;
+            int removed = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || tr.name != targetName) continue;
+                float dx = tr.position.x - tx;
+                float dz = tr.position.z - tz;
+                if (Mathf.Abs(dx) > 0.15f || Mathf.Abs(dz) > 0.25f) continue;
+                UnityEngine.Object.DestroyImmediate(tr.gameObject);
+                removed++;
+            }
+            Debug.Log($"[Setup] ✔ 第 78 轮：错置小垃圾桶已删除 {removed} 个（目标位置 x≈{tx}, z≈{tz}）。");
         }
 
         static Transform FindTransformExact(string exact)

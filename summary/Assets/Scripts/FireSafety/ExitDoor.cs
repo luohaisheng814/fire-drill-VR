@@ -158,9 +158,19 @@ namespace FireSafety
         /// <summary>射线/点击命中的碰撞体是不是这扇门（门扇本身或门上的把手、窗）。</summary>
         public bool IsDoorPart(Collider c)
         {
-            if (c == null || existingDoorRoot == null) return false;
-            var t = c.transform;
-            return t == existingDoorRoot || t.IsChildOf(existingDoorRoot);
+            if (c == null) return false;
+            if (existingDoorRoot != null)
+            {
+                var t = c.transform;
+                return t == existingDoorRoot || t.IsChildOf(existingDoorRoot);
+            }
+            // 自建门板（无真实门体）：命中门板 / 把手等子件也算这扇门
+            if (_panel != null)
+            {
+                var t = c.transform;
+                return t == _panel || t.IsChildOf(_panel);
+            }
+            return false;
         }
 
         /// <summary>门是否已经「可走出去」：已解锁且门扇转开到位。</summary>
@@ -283,6 +293,10 @@ namespace FireSafety
                 var panelGo = MakeBox("DoorPanel", new Vector3(0f, h * 0.5f + ft, 0f),
                     new Vector3(w, h, t), matDoor);
                 _panel = panelGo.transform;
+                // 自建门板补回碰撞体：否则射线点不到门，玩家右键无法开门
+                var panelCol = panelGo.GetComponent<BoxCollider>();
+                if (panelCol == null) panelCol = panelGo.AddComponent<BoxCollider>();
+                panelCol.size = Vector3.one;
 
                 // 门把手
                 MakeBox("DoorHandle", new Vector3(w * 0.32f, h * 0.45f + ft, -t * 0.6f),

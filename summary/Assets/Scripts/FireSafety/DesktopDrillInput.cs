@@ -656,9 +656,6 @@ namespace FireSafety
         /// </summary>
         private bool TryOpenExitDoorUnderMouse()
         {
-            var door = ExitDoor.Instance != null ? ExitDoor.Instance : FindObjectOfType<ExitDoor>();
-            if (door == null) return false;
-
             var mouse = Mouse.current;
             var cam = GetCamera();
             if (cam == null || mouse == null) return false;
@@ -667,23 +664,31 @@ namespace FireSafety
             var hits = Physics.RaycastAll(ray, 30f, ~0, QueryTriggerInteraction.Collide);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
-            bool hitDoor = false;
+            ExitDoor hitDoor = null;
             float dist = 0f;
             foreach (var h in hits)
             {
                 if (h.collider == null) continue;
-                if (door.IsDoorPart(h.collider)) { hitDoor = true; dist = h.distance; break; }
+                foreach (var door in ExitDoor.All)
+                {
+                    if (door != null && door.IsDoorPart(h.collider))
+                    {
+                        hitDoor = door; dist = h.distance;
+                        break;
+                    }
+                }
+                if (hitDoor != null) break;
                 // 打到门前方的墙 / 家具就先不看后面的门
                 if (h.distance > 0f && !h.collider.isTrigger) break;
             }
-            if (!hitDoor || dist > 6f) return false;
+            if (hitDoor == null || dist > 6f) return false;
 
-            if (!door.IsUnlocked)
+            if (!hitDoor.IsUnlocked)
             {
                 Hint("这扇安全出口还锁着：先把门前的火灭掉，指示牌变绿后才能开门");
                 return true;
             }
-            door.TryOpenByPlayer(6f);
+            hitDoor.TryOpenByPlayer(6f);
             Hint("安全出口已打开 —— 直接走出这扇门即算撤离成功");
             return true;
         }

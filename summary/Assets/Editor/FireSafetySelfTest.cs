@@ -109,6 +109,8 @@ namespace FireSafety.EditorTools
             TestRound76Changes();
             Debug.Log("[TEST] 第77轮 空地知识板出门后再显示（隐藏 → 穿出出口触发）");
             TestRound77Changes();
+            Debug.Log("[TEST] 第78轮 错置小垃圾桶清除 / 双出口点击开门命中");
+            TestRound78Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4674,6 +4676,38 @@ namespace FireSafety.EditorTools
             }
             Check("第77轮：全部情景展板接入出门显隐", scenarios.Length > 0 && scOk == scenarios.Length,
                 "scenarios=" + scenarios.Length);
+        }
+
+        static void TestRound78Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 错置小垃圾桶已删除：活动垃圾桶保留 2 只，目标件（-4.67, 1.78）不在场；Story 模板隐藏件不计入。
+            int activeBins = 0;
+            bool targetPresent = false;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.name.ToLower().Contains("trash")) continue;
+                activeBins++;
+                if (tr.name == "small_trash_bin (2)") targetPresent = true;
+            }
+            Check("第78轮：错置小垃圾桶已删除（保留其余活动垃圾桶）", activeBins == 2 && !targetPresent,
+                "activeBins=" + activeBins);
+
+            // ② 双出口都在场景里，且每扇门至少带一个可被射线命中的门体碰撞体。
+            var doors = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第78轮：场景内双安全出口均就位", doors.Length == 2, "doors=" + doors.Length);
+            foreach (var d in doors)
+            {
+                if (d == null) continue;
+                var col = d.GetComponentInChildren<Collider>(true);
+                Check("第78轮：出口门可被射线命中（" + d.gameObject.name + "）", col != null,
+                    "collider=" + (col != null));
+            }
         }
 
         static void Check(string name, bool ok)
