@@ -181,6 +181,10 @@ namespace FireSafety.EditorTools
             // 5.8h 第 70 轮：封北门门扇与东墙缝隙；电气 / 纸张 / 茶水间路线 2 重指北侧备用出口并补全锚点链。
             SetupRound70();
 
+            // 5.8i 第 71 轮：封北门上缝；拆除旧室内门并封洞；新区补装饰与第二组休闲家具；
+            //               电气总闸迁出配电区；茶水间火源迁到新区西侧休闲区方位。
+            SetupRound71();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -5320,6 +5324,160 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log("[Setup] ✔ 第 70 轮：北门右侧缝隙封板完成；电气 / 纸张 / 茶水间北侧出口路线锚点与虚线重配。");
+        }
+
+        // ================================================================
+        // 第 71 轮：封北门上缝；拆除旧室内门并封洞；新区补装饰与第二组休闲家具；
+        //           电气总闸迁出配电区；茶水间火源迁到新区西侧休闲区方位。
+        // 依据：NFTC 101（小型灭火器步行距离 ≤20 m、取用高度 ≤1.5 m、前方净空）；
+        //       NFPC 303（유도등·유도표지 상시 점등·방향 식별 가능）；
+        //       대피로·비상구 앞 적치물 금지（대피로 확보·유지）。
+        // ================================================================
+        static void SetupRound71()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+
+            // ① 北门门洞上方缝：原门楣下沿 y=2.10、门扇顶 y=2.02，残留约 0.08 m 透光缝；
+            //    门楣封板下沿降到 y=1.98，与门扇顶 / 右侧封板叠压，封死缝隙。
+            var lintel = root.transform.Find("WingNNorthLintel");
+            if (lintel == null)
+            {
+                Boxing(root.transform, "WingNNorthLintel",
+                    new Vector3(3.60f, 2.49f, 9.60f),
+                    new Vector3(1.50f, 1.02f, 0.20f), wallMat, true);
+            }
+            else
+            {
+                lintel.localPosition = new Vector3(3.60f, 2.49f, 9.60f);
+                lintel.localRotation = Quaternion.identity;
+                lintel.localScale = new Vector3(1.50f, 1.02f, 0.20f);
+            }
+
+            // ② 删除旧室内门（door_b）及其门框，只动 z≈0、x 1.5~3.5 的那一组，
+            //    保护东侧出口门框与北门隔断门框；门洞用同色墙封板补满，消除暗色高反光面。
+            string[] removeNames = { "door_b", "Door Frame", "wall_medium_door_frame" };
+            var allTransforms = UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var tr in allTransforms)
+            {
+                if (tr == null || System.Array.IndexOf(removeNames, tr.name) < 0) continue;
+                Vector3 p = tr.position;
+                if (p.z < -0.25f || p.z > 0.25f || p.x < 1.5f || p.x > 3.5f) continue;
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+            }
+            Boxing(root.transform, "R71RoomDoorSeal",
+                new Vector3(2.515f, 1.05f, 0.00f),
+                new Vector3(1.47f, 2.10f, 0.12f), wallMat, true);
+
+            // ③ 电气总闸从机柜正后方挪到北墙西段（与配电柜拉开间隔，不再叠在同一立面）；
+            //    供电电缆随新闸位重接，不悬空。距配电柜 ≤2.5 m（NFTC 101 取用可达性）。
+            var powerBox = GameObject.Find("PowerBox");
+            if (powerBox != null)
+            {
+                powerBox.transform.position = new Vector3(-3.60f, 1.35f, 3.68f);
+                powerBox.transform.rotation = Quaternion.identity;
+            }
+            var cable = GameObject.Find("PowerCable");
+            if (cable != null)
+            {
+                var lr = cable.GetComponent<LineRenderer>();
+                if (lr != null)
+                {
+                    lr.useWorldSpace = true;
+                    lr.positionCount = 3;
+                    lr.SetPosition(0, new Vector3(-2.22f, 1.04f, 3.10f));
+                    lr.SetPosition(1, new Vector3(-2.90f, 0.95f, 3.55f));
+                    lr.SetPosition(2, new Vector3(-3.52f, 1.30f, 3.68f));
+                }
+            }
+
+            // ④ 茶水间火源迁到新区西侧休闲区方位；局部烟区 / 全局烟区按 followFires 自动跟随。
+            var pantryFirePos = new Vector3(-3.20f, 1.06f, 8.60f);
+            var pantryFire = GameObject.Find("PantryFire");
+            if (pantryFire != null) pantryFire.transform.position = pantryFirePos;
+            var pantrySmoke = GameObject.Find("PantrySmoke");
+            if (pantrySmoke != null)
+                pantrySmoke.transform.position = pantryFirePos + new Vector3(0f, 0.44f, 0f);
+            var pantryPoint = GameObject.Find("ExtinguishPoint_Pantry");
+            if (pantryPoint != null)
+                pantryPoint.transform.position = new Vector3(-4.80f, 0.02f, 8.60f);
+
+            // 03 号湿化学瓶随火源移到西墙附近（NFTC 101：步行距离 ≤20 m、取用高度 ≤1.5 m、前方净空；
+            // 自检口径：瓶距火 2.15~3.5 m，不取瓶即不进危险半径）。
+            var ext03Pos = new Vector3(-6.30f, 0.75f, 8.60f);
+            var ext03 = GameObject.Find("Extinguisher03");
+            if (ext03 != null)
+            {
+                ext03.transform.position = ext03Pos;
+                ext03.transform.rotation = Quaternion.identity;
+            }
+            SetupExtinguisherWallBracket(ext03Pos, Vector3.right, "Extinguisher03_Bracket");
+
+            var sc = GameObject.Find("DrillScenario")?.GetComponent<DrillScenario>();
+            if (sc != null && sc.scenarios != null && sc.scenarios.Length >= 3)
+                sc.scenarios[2].extinguisherHome = ext03Pos;
+
+            // 情景三出生点朝向新火源（出生即面向起火点，不背对）。
+            var spawnGroup3 = GameObject.Find("SpawnGroup03");
+            if (spawnGroup3 != null)
+            {
+                foreach (Transform sp in spawnGroup3.transform)
+                {
+                    if (sp == null) continue;
+                    Vector3 dir = pantryFirePos - sp.position; dir.y = 0f;
+                    if (dir.sqrMagnitude > 0.001f) sp.rotation = Quaternion.LookRotation(dir);
+                }
+            }
+
+            // ⑤ 新区装饰 + 第二组休闲家具：挂画 / 绿植 / 小圆桌 + 两椅 / 小柜；
+            //    中央过道（x -1.00~1.00）与三条疏散虚线全部净空，家具贴边摆放。
+            BuildR71WingDecor(root.transform);
+
+            Debug.Log("[Setup] ✔ 第 71 轮：北门上缝封板；旧室内门拆除并封洞；新区装饰与第二组休闲家具；总闸迁北墙西段；茶水间火源迁西休闲区。");
+        }
+
+        // ⑤ 新区贴边装饰与第二组休闲桌椅（不占中央逃生过道）。
+        static void BuildR71WingDecor(Transform parent)
+        {
+            var old = parent.Find("WingDecorR71");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject, true);
+            var group = new GameObject("WingDecorR71");
+            group.transform.SetParent(parent, false);
+
+            string paintingBig = "Assets/VNB - Office Set/Prefabs/Deco/big_painting.prefab";
+            string paintingSmall = "Assets/VNB - Office Set/Prefabs/Deco/small_painting.prefab";
+            string plantPath = "Assets/VNB - Office Set/Prefabs/Deco/nature_deco_plant.prefab";
+            string tablePath = "Assets/VNB - Office Set/Prefabs/Furniture/table_circular.prefab";
+            string chairPath = "Assets/VNB - Office Set/Prefabs/Furniture/modern_chair.prefab";
+            string cabinetPath = "Assets/VNB - Office Set/Prefabs/Furniture/file_cabinet_small.prefab";
+
+            Transform Spawn(string prefabPath, string name, Vector3 pos, Quaternion rot)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                if (prefab == null) return null;
+                var go = UnityEngine.Object.Instantiate(prefab);
+                go.name = name;
+                go.transform.SetParent(group.transform, false);
+                go.transform.position = pos;
+                go.transform.rotation = rot;
+                return go.transform;
+            }
+
+            // 西墙挂画（朝 +X）
+            Spawn(paintingBig, "R71PaintingWest", new Vector3(-6.62f, 1.65f, 5.60f), Quaternion.Euler(0f, -90f, 0f));
+            // 南隔断墙挂画（朝 +Z）
+            Spawn(paintingSmall, "R71PaintingSouth", new Vector3(4.60f, 1.65f, 4.08f), Quaternion.Euler(0f, 180f, 0f));
+            // 两盆绿植贴角
+            Spawn(plantPath, "R71PlantNW", new Vector3(-6.20f, 0f, 9.10f), Quaternion.identity);
+            Spawn(plantPath, "R71PlantNE", new Vector3(6.50f, 0f, 5.20f), Quaternion.identity);
+            // 东侧第二组休闲桌椅（贴东墙偏南，不压中央过道与工位）
+            Spawn(tablePath, "R71LoungeTable2", new Vector3(5.90f, 0f, 5.40f), Quaternion.identity);
+            Spawn(chairPath, "R71LoungeChair2_1", new Vector3(5.90f, 0f, 4.85f), Quaternion.Euler(0f, 180f, 0f));
+            Spawn(chairPath, "R71LoungeChair2_2", new Vector3(5.90f, 0f, 5.95f), Quaternion.identity);
+            // 西墙小文件柜
+            Spawn(cabinetPath, "R71FileCabinet", new Vector3(-6.20f, 0f, 6.40f), Quaternion.identity);
         }
 
         static Transform FindTransformExact(string exact)

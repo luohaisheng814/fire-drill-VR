@@ -1724,23 +1724,22 @@ namespace FireSafety.EditorTools
             }
             Check("场景：没有 Missing (Mono Script) 组件（实际 " + missing + "）", missing == 0);
 
-            // 第 27 轮：情景二/三通往出口的 room door（door_b）必须挂上 RoomDoor，否则玩家灭完火走不到出口
-            var doorB = GameObject.Find("Floor 0/door_b");
-            Check("场景：找到 door_b（实际 " + (doorB != null ? doorB.name : "null") + "）", doorB != null);
-            if (doorB != null)
+            // 第 71 轮：旧室内门（door_b）已按需求拆除，门洞用同色墙封板补满并带碰撞体；
+            // 情景二/三改走东侧主出口 / 北侧备用出口，RoomDoor 引用有空值守卫。
+            var oldDoorB = GameObject.Find("Floor 0/door_b");
+            if (oldDoorB == null)
             {
-                var rd = doorB.GetComponent<RoomDoor>();
-                Check("场景 door_b：已挂 RoomDoor", rd != null);
-                if (rd != null)
+                foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
                 {
-                    Check("场景 door_b：门扇轴心用自身", rd.leaf == null || rd.leaf == doorB.transform);
-                    Check("场景 door_b：开向 +95°（朝疏散方向）", Mathf.Approximately(rd.openAngle, 95f));
-                    Check("场景 door_b：0.8 秒转门", Mathf.Approximately(rd.openDuration, 0.8f));
-                    Check("场景 door_b：要求第一阶段火已灭", rd.requireStageOneCleared);
-                    Check("场景 door_b：门扇带碰撞体（关着时真的挡人）",
-                        doorB.GetComponentInChildren<Collider>(true) != null);
+                    if (t != null && t.name == "door_b") { oldDoorB = t.gameObject; break; }
                 }
             }
+            Check("场景：旧室内门 door_b 已拆除（实际 " + (oldDoorB != null ? oldDoorB.name : "null") + "）", oldDoorB == null);
+            var doorSeal = GameObject.Find("R71RoomDoorSeal");
+            Check("场景：旧门洞已由同色墙封板补满", doorSeal != null);
+            Check("场景：封板带碰撞体（关着时真的挡人）",
+                doorSeal != null && doorSeal.GetComponentInChildren<Collider>(true) != null);
 
             foreach (var e in exts)
             {
