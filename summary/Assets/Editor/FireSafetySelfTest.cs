@@ -2351,8 +2351,8 @@ namespace FireSafety.EditorTools
         // ------------------------------------------------------------
         static void TestRound49Changes()
         {
-            // 1) 五个墙面报警按钮（第 54 轮为纸张档案区补一个专用点）
-            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East", "AlarmCallButton_Paper" };
+            // 1) 七个墙面报警按钮（第 54 轮纸张档案区补一个；第 72 轮新翼区西 / 东墙各补一个）
+            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East", "AlarmCallButton_Paper", "AlarmCallButton_WingWest", "AlarmCallButton_WingEast" };
             var buttons = new List<AlarmCallButton>();
             foreach (var n in names)
             {
@@ -2361,7 +2361,7 @@ namespace FireSafety.EditorTools
                 Check("第49轮：墙面报警按钮存在 " + n, b != null);
                 if (b != null) buttons.Add(b);
             }
-            Check("第54轮：五个墙面报警按钮齐全（实际 " + buttons.Count + "）", buttons.Count == 5);
+            Check("第72轮：七个墙面报警按钮齐全（实际 " + buttons.Count + "）", buttons.Count == 7);
             foreach (var b in buttons)
             {
                 Check("第49轮：" + b.name + " 为壁挂式（无落地 Column，有 WallBase）",
@@ -2375,8 +2375,8 @@ namespace FireSafety.EditorTools
             }
 
             var sc = UnityEngine.Object.FindFirstObjectByType<DrillScenario>();
-            Check("第54轮：DrillScenario 已收集 5 个报警按钮",
-                sc != null && sc.alarmButtons != null && sc.alarmButtons.Length == 5);
+            Check("第72轮：DrillScenario 已收集 7 个报警按钮",
+                sc != null && sc.alarmButtons != null && sc.alarmButtons.Length == 7);
             Check("第49轮：DrillScenario 支持独立情形 StandaloneCase",
                 sc != null && typeof(DrillScenario).GetProperty("StandaloneCase") != null);
             Check("第49轮：独立情形专用火源 caseFire 已装配", sc != null && sc.caseFire != null);
@@ -2758,7 +2758,7 @@ namespace FireSafety.EditorTools
         {
             // 1) 旧的悬浮报警器与旧大文字牌彻底清掉
             Check("第54轮：场景里没有遗留的旧 AlarmCallButton 根对象", GameObject.Find("AlarmCallButton") == null);
-            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East", "AlarmCallButton_Paper" };
+            string[] names = { "AlarmCallButton_North", "AlarmCallButton_West", "AlarmCallButton_South", "AlarmCallButton_East", "AlarmCallButton_Paper", "AlarmCallButton_WingWest", "AlarmCallButton_WingEast" };
             foreach (var n in names)
             {
                 var go = GameObject.Find(n);
@@ -2818,9 +2818,9 @@ namespace FireSafety.EditorTools
                     Mathf.Abs(p.z - f.z) >= 0.45f, "dz=" + Mathf.Abs(p.z - f.z).ToString("F2"));
             }
 
-            // 3) 五个点都接入 DrillScenario；任一点按下都能报警
-            Check("第54轮：DrillScenario 收集 5 个报警点",
-                drill != null && drill.alarmButtons != null && drill.alarmButtons.Length == 5,
+            // 3) 七个点都接入 DrillScenario；任一点按下都能报警
+            Check("第72轮：DrillScenario 收集 7 个报警点",
+                drill != null && drill.alarmButtons != null && drill.alarmButtons.Length == 7,
                 drill != null && drill.alarmButtons != null ? drill.alarmButtons.Length.ToString() : "null");
         }
 

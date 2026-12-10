@@ -185,6 +185,9 @@ namespace FireSafety.EditorTools
             //               电气总闸迁出配电区；茶水间火源迁到新区西侧休闲区方位。
             SetupRound71();
 
+            // 5.8j 第 72 轮：新翼区西墙 / 东墙两侧各补一个壁挂手动报警按钮；汇总全部报警点接入流程。
+            SetupRound72();
+
             // 10. 清理历史遗留的「缺失脚本」组件
             RemoveMissingScripts();
 
@@ -316,12 +319,12 @@ namespace FireSafety.EditorTools
                     "【决策训练】选择电气 / 纸张 / 茶水间三种起火情景，按身份完成：报警 → 疏散或初期灭火 → 撤到集合点。\n" +
                     "【独立火情演练】情形 1 火势初起 / 情形 2 火势已发展，与上面三种起火物无关。\n" +
                     "【操作教学】先读普通员工与初期应对责任人在三种情景中的决断，读完回到本面板。\n" +
-                    "所有演练：火警警报必须由玩家走到墙边按下手动报警按钮才会响（共五处，覆盖大厅、茶水间与纸张档案区）。";
+                    "所有演练：火警警报必须由玩家走到墙边按下手动报警按钮才会响（共七处，覆盖大厅、茶水间、纸张档案区与新翼区两侧）。";
                 start.instructionsEnglish =
                     "[Decision drill] Choose electrical / paper / pantry fire and act by role: alarm → evacuate or initial attack → assembly point.\n" +
                     "[Standalone cases] Case 1 incipient / Case 2 developed; independent of the three fire origins.\n" +
                     "[Operation tutorial] Read the employee vs initial-response-lead decisions for all three origins, then return to this panel.\n" +
-                    "Every drill: the alarm sounds only after you press a wall-mounted manual call point (five points, one near each fire area).";
+                    "Every drill: the alarm sounds only after you press a wall-mounted manual call point (seven points, one near each fire area and on both wing walls).";
                 Debug.Log("[Setup] ✔ 开始界面：决策训练 / 独立情形 / 操作教学（读完返回主面板）");
             }
         }
@@ -4870,11 +4873,16 @@ namespace FireSafety.EditorTools
             Boxing(root.transform, "WingNNorthWall_East", new Vector3(5.80f, 1.50f, 9.60f),
                 new Vector3(2.90f, 3.00f, 0.20f), wallMat, true);
 
-            // 三个办公工位（z≈6.60）：仅保留桌子；第 65 轮移除挡在中央过道的椅子，保证 z 4.0~6.2 走道净空。
-            float[] podX = { -4.75f, 0.00f, 4.75f };
-            for (int i = 0; i < podX.Length; i++)
+            // 两个办公工位（z≈6.60，分列东西两侧）；第 72 轮移除压在中央逃生过道的中桌，
+            // 保证 x∈[-1,1]、z 4.0~9.6 主过道净空（韩国「대피로 확보 / 통로 적치물 금지」）。
+            var pods = new (float x, string name)[]
             {
-                Boxing(root.transform, "WingNDesk_" + (i + 1), new Vector3(podX[i], 0.40f, 6.60f),
+                (-4.75f, "WingNDesk_1"),
+                (4.75f, "WingNDesk_3"),
+            };
+            foreach (var pod in pods)
+            {
+                Boxing(root.transform, pod.name, new Vector3(pod.x, 0.40f, 6.60f),
                     new Vector3(1.60f, 0.08f, 0.80f), deskMat, true);
             }
 
@@ -5478,6 +5486,60 @@ namespace FireSafety.EditorTools
             Spawn(chairPath, "R71LoungeChair2_2", new Vector3(5.90f, 0f, 5.95f), Quaternion.identity);
             // 西墙小文件柜
             Spawn(cabinetPath, "R71FileCabinet", new Vector3(-6.20f, 0f, 6.40f), Quaternion.identity);
+        }
+
+        // ================================================================
+        // 第 72 轮：新翼区两侧墙面补壁挂手动报警按钮。
+        // 依据：NFTC 201 비상경보설비·수동발신기 —— 各部分到最近 발신기水平距离 ≤25 m，
+        //       操作开关离地 0.8~1.5 m；贴墙安装，不占中央逃生过道。
+        // ================================================================
+        static void SetupRound72()
+        {
+            // —— 布局清障（韩国「대피로 확보 / 통로 적치물 금지」）——
+            // 1) 拆除压在中央逃生过道的旧中桌 WingNDesk_2（x=0、z=6.60）。
+            var oldDesk = FindTransformExact("WingNDesk_2");
+            if (oldDesk != null)
+            {
+                Debug.Log("[Setup] R72 移除挡道中桌 WingNDesk_2");
+                UnityEngine.Object.DestroyImmediate(oldDesk.gameObject, true);
+            }
+
+            // 2) 拆除门洞 / 主过道内残留的木纹装饰板（prefab 自带 MeshCollider，会压到过道净空判定）。
+            int decoRemoved = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (!tr.name.StartsWith("wall_standard_s-deco_wood")) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col == null) continue;
+                var b = col.bounds;
+                bool inDoorway = b.min.x < 1.05f && b.max.x > -1.05f && b.min.z > 3.4f && b.max.z < 4.6f;
+                if (!inDoorway) continue;
+                Debug.Log($"[Setup] R72 移除门洞装饰板 {tr.name} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                decoRemoved++;
+            }
+
+            // 西墙（WingNWestWall 内表面 x≈-6.66）：朝 +X 面向房间；z=7.40 落在文件柜(6.40)与 03 瓶(8.60)之间。
+            var btnWingW = BuildAlarmCallButton("AlarmCallButton_WingWest",
+                new Vector3(-6.56f, 0f, 7.40f), 90f);
+            // 东墙（WingNEastWall 内表面 x≈7.06）：朝 -X 面向房间；z=7.40 落在休闲椅(5.95)与书架(8.90)之间。
+            var btnWingE = BuildAlarmCallButton("AlarmCallButton_WingEast",
+                new Vector3(7.00f, 0f, 7.40f), -90f);
+
+            // 汇总场景内全部壁挂报警点，接入 DrillScenario（含既有北 / 西 / 南 / 东 / 纸张五点）。
+            var sc = GameObject.Find("DrillScenario")?.GetComponent<DrillScenario>();
+            if (sc != null)
+            {
+                var all = UnityEngine.Object.FindObjectsByType<AlarmCallButton>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None);
+                sc.alarmButtons = all;
+                if (sc.alarmButton == null && all.Length > 0) sc.alarmButton = all[0];
+            }
+
+            Debug.Log($"[Setup] ✔ 第 72 轮：布局清障（中桌 1 张 / 门洞装饰板 {decoRemoved} 块）；"
+                + "新翼区西墙 / 东墙壁挂报警按钮各一处；报警点共 7 处。");
         }
 
         static Transform FindTransformExact(string exact)
