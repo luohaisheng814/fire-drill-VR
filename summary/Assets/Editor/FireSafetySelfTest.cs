@@ -113,6 +113,8 @@ namespace FireSafety.EditorTools
             TestRound78Changes();
             Debug.Log("[TEST] 第79轮 北侧第二出口门扇重装与门洞对齐");
             TestRound79Changes();
+            Debug.Log("[TEST] 第80轮 北门场景叶片复位与悬浮杯书清除");
+            TestRound80Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4766,6 +4768,115 @@ namespace FireSafety.EditorTools
                 Check("第79轮：东侧出口门扇保持在位", rendOn >= 1 && colOn >= 1,
                     $"renderers={rendOn} colliders={colOn}");
             }
+        }
+
+        static void TestRound80Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            ExitDoor north = null, east = null;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (d == null) continue;
+                if (d.exitIndex == 1) north = d; else east = d;
+            }
+            Check("第80轮：北侧第二出口（安全出口②）就位", north != null && north.gameObject.activeInHierarchy,
+                "north=" + (north != null));
+
+            if (north != null)
+            {
+                var leaf = north.existingDoorRoot;
+                Check("第80轮：北门已绑定场景叶片", leaf != null, "leaf=" + (leaf != null));
+                if (leaf != null)
+                {
+                    int rendOn = 0, colOn = 0;
+                    Bounds b = new Bounds(leaf.position, Vector3.zero); bool hasB = false;
+                    foreach (var r in leaf.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r == null) continue;
+                        if (r.enabled) rendOn++;
+                        b.Encapsulate(r.bounds); hasB = true;
+                    }
+                    foreach (var c in leaf.GetComponentsInChildren<Collider>(true))
+                        if (c != null && c.enabled) colOn++;
+                    Check("第80轮：北门叶片渲染器在位（" + leaf.name + "）", rendOn >= 1, "renderers=" + rendOn);
+                    Check("第80轮：北门叶片碰撞体在位（" + leaf.name + "）", colOn >= 1, "colliders=" + colOn);
+                    if (hasB)
+                    {
+                        bool centerOk = b.center.x >= 2.85f && b.center.x <= 3.75f &&
+                            b.center.z >= 9.30f && b.center.z <= 9.90f &&
+                            b.center.y >= 0.80f && b.center.y <= 1.20f && b.size.x >= 0.80f;
+                        Check("第80轮：北门叶片包围盒对齐门洞", centerOk,
+                            $"center=({b.center.x:0.00},{b.center.y:0.00},{b.center.z:0.00}) size=({b.size.x:0.00},{b.size.y:0.00},{b.size.z:0.00})");
+                    }
+                }
+            }
+
+            if (east != null && east.existingDoorRoot != null)
+            {
+                int rendOn = east.existingDoorRoot.GetComponentsInChildren<Renderer>(true).Length;
+                int colOn = east.existingDoorRoot.GetComponentsInChildren<Collider>(true).Length;
+                Check("第80轮：东侧出口门扇保持在位", rendOn >= 1 && colOn >= 1,
+                    $"renderers={rendOn} colliders={colOn}");
+            }
+
+            // 顶层（Floor 0）不应残留无家具 / 剧情支撑的悬浮杯 / 书 / 纸堆；台面支撑判定与装配例程一致。
+            bool IsFurniture(string n) =>
+                n.Contains("desk") || n.Contains("table") || n.Contains("counter") || n.Contains("cabinet") ||
+                n.Contains("shelf") || n.Contains("bookshelf") || n.Contains("microwave") || n.Contains("sideboard") ||
+                n.Contains("cupboard") || n.Contains("credenza");
+            bool IsStoryAnchor(string n) =>
+                n.Contains("route") || n.Contains("scenario") || n.Contains("story") || n.Contains("smoke") ||
+                n.Contains("anchor") || n.Contains("blocker") || n.Contains("debris") || n.Contains("extinguish") ||
+                n.Contains("alarm") || n.Contains("callpoint") || n.Contains("fire") || n.Contains("bypass") ||
+                n.Contains("scattered") || n.Contains("pencil_holder");
+            var surfaces = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!IsFurniture(tr.name.ToLowerInvariant())) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col != null) { surfaces.Add(col.bounds); continue; }
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend != null) surfaces.Add(rend.bounds);
+            }
+            string[] keys = { "cup", "mug", "coffee", "book", "glass", "bottle", "pile_of", "paper" };
+            int suspect = 0; string suspectName = "";
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool hit = false; foreach (var k in keys) if (n.Contains(k)) { hit = true; break; }
+                if (!hit) continue;
+                bool topLevel = tr.parent == null || tr.parent.name == "Floor 0";
+                if (!topLevel) continue;
+                if (IsFurniture(n) || IsStoryAnchor(n)) continue;
+                bool supported = n.Contains("_copy");
+                for (var up = tr.parent; up != null && !supported; up = up.parent)
+                {
+                    string un = up.name.ToLowerInvariant();
+                    if (IsFurniture(un) || IsStoryAnchor(un) || un.Contains("pencil_holder")) { supported = true; break; }
+                }
+                if (!supported)
+                {
+                    var p = tr.position;
+                    foreach (var b in surfaces)
+                    {
+                        float top = b.max.y;
+                        if (top < p.y - 0.62f || top > p.y + 0.15f) continue;
+                        float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x);
+                        float dz = Mathf.Max(b.min.z - p.z, 0f, p.z - b.max.z);
+                        if (Mathf.Sqrt(dx * dx + dz * dz) <= 0.45f) { supported = true; break; }
+                    }
+                }
+                if (!supported) { suspect++; suspectName = tr.name; }
+            }
+            Check("第80轮：顶层无残留悬浮杯 / 书 / 纸堆", suspect == 0, "suspect=" + suspect + (suspect > 0 ? " " + suspectName : ""));
         }
 
         static void Check(string name, bool ok)

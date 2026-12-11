@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -209,6 +210,7 @@ namespace FireSafety.EditorTools
             // 第 78 轮：清除大厅桌腿旁错置的白色小垃圾桶（截图红框标记件），保留其余活动垃圾桶与剧情模板。
             SetupRound78();
             SetupRound79NorthDoor();
+            SetupRound80();
 
             // 5.8o 第 77 轮：恢复原北窗封实墙 WindowWall_North_Solid 的活动状态（第 46 轮口径），
             // 两个重复副本中只保留一个活动，避免共面叠压；其余冗余墙仍按第 76 轮停用。
@@ -6071,6 +6073,166 @@ namespace FireSafety.EditorTools
                 }
             }
             Debug.Log("[Setup] ✔ 第 79 轮：北侧第二出口门扇已按既有样式重装并对齐门洞。");
+        }
+
+        // ================================================================
+        // 第 80 轮：北侧第二出口门扇按东门同款场景叶片复刻复位；清除无台面支撑的悬浮杯 / 书 / 纸堆并排查同类。
+        // 口径：NFTC 101 / NFSC 101 비상구·대피로 앞 적치물 금지；门扇样式与东门 door_b_variant 统一。
+        // ================================================================
+        static void SetupRound80()
+        {
+            SetupRound80NorthDoor();
+            SetupRound80ClearFloating();
+        }
+
+        static void SetupRound80NorthDoor()
+        {
+            // 定位 / 创建北门根节点。
+            var doorB = GameObject.Find("ExitDoorB");
+            if (doorB == null)
+            {
+                doorB = new GameObject("ExitDoorB");
+                var comp0 = doorB.AddComponent<ExitDoor>();
+                comp0.exitIndex = 1;
+                comp0.exitLabel = "北侧备用出口";
+                comp0.signText = "安全出口 ②";
+                comp0.enterDistance = 0.9f;
+            }
+            doorB.transform.position = new Vector3(3.60f, 0f, 9.60f);
+            doorB.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            var compB = doorB.GetComponent<ExitDoor>() ?? doorB.AddComponent<ExitDoor>();
+            compB.exitIndex = 1;
+            compB.existingOpenAngle = 95f;
+
+            // 东门场景叶片（door_b_variant）是已在场景中验证双侧可见、可命中的同款门扇。
+            // 本轮以北门叶片复刻该场景叶片的层级结构（场景根层级、渲染器 / 把手 / 碰撞体完整保留），
+            // 避免再次从预制体直接挂载到旋转根节点下造成面板偏移 / 内侧不可见。
+            var eastDoor = UnityEngine.Object.FindObjectsByType<ExitDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .FirstOrDefault(d => d != null && d.exitIndex == 0);
+            Transform eastLeaf = eastDoor != null ? eastDoor.existingDoorRoot : null;
+
+            var oldLeaf = GameObject.Find("ExitDoorBLeaf");
+            if (oldLeaf != null) UnityEngine.Object.DestroyImmediate(oldLeaf);
+
+            GameObject leaf;
+            if (eastLeaf != null)
+            {
+                leaf = (GameObject)UnityEngine.Object.Instantiate(eastLeaf.gameObject);
+            }
+            else
+            {
+                var prefabLeaf = AssetDatabase.LoadAssetAtPath<GameObject>(DoorVariantPrefabPath);
+                if (prefabLeaf != null) leaf = (GameObject)PrefabUtility.InstantiatePrefab(prefabLeaf);
+                else { Debug.LogWarning("[Setup] R80 找不到东门叶片与门扇预制体，北门保留现状。"); return; }
+            }
+            leaf.name = "ExitDoorBLeaf";
+            leaf.SetActive(true);
+            // 场景根层级（与东门叶片 parent=Floor 0 一致），不挂到旋转根节点下，避免局部偏移。
+            leaf.transform.SetParent(null, true);
+            leaf.transform.position = new Vector3(2.85f, 0f, 9.60f);
+            leaf.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            leaf.transform.localScale = Vector3.one;
+
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+            foreach (var mr in leaf.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                mr.enabled = true;
+                if (mr.sharedMaterial == null) mr.sharedMaterial = wallMat;
+            }
+            foreach (var col in leaf.GetComponentsInChildren<Collider>(true)) col.enabled = true;
+
+            compB.existingDoorRoot = leaf.transform;
+            EditorUtility.SetDirty(doorB);
+
+            var rbs = leaf.GetComponentsInChildren<Renderer>(true);
+            if (rbs.Length > 0)
+            {
+                var lb = rbs[0].bounds;
+                for (int i = 1; i < rbs.Length; i++) lb.Encapsulate(rbs[i].bounds);
+                Debug.Log($"[Setup] R80 北门场景叶片就位：中心=({lb.center.x:0.00},{lb.center.y:0.00},{lb.center.z:0.00}) " +
+                    $"尺寸=({lb.size.x:0.00},{lb.size.y:0.00},{lb.size.z:0.00}) 根位置=(2.85,9.60)");
+            }
+            Debug.Log("[Setup] ✔ 第 80 轮：北侧第二出口门扇已按东门同款场景叶片复刻复位。");
+        }
+
+        static void SetupRound80ClearFloating()
+        {
+            bool IsFurniture(string n)
+            {
+                return n.Contains("desk") || n.Contains("table") || n.Contains("counter")
+                    || n.Contains("cabinet") || n.Contains("cupboard") || n.Contains("workbench")
+                    || n.Contains("sideboard") || n.Contains("credenza") || n.Contains("lounge")
+                    || n.Contains("shelf") || n.Contains("bookshelf") || n.Contains("microwave");
+            }
+            // 剧情 / 路线 / 锚点 / 报警 / 火源 / 烟雾 / 残骸类物件一律保留，不得作为悬浮小物件清除。
+            bool IsStoryAnchor(string n)
+            {
+                return n.Contains("route") || n.Contains("scenario") || n.Contains("story") || n.Contains("smoke") ||
+                    n.Contains("anchor") || n.Contains("blocker") || n.Contains("debris") || n.Contains("extinguish") ||
+                    n.Contains("alarm") || n.Contains("callpoint") || n.Contains("fire") || n.Contains("bypass") ||
+                    n.Contains("scattered") || n.Contains("pencil_holder");
+            }
+
+            // 台面支撑包围盒。
+            var surfaces = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!IsFurniture(tr.name.ToLowerInvariant())) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col != null) { surfaces.Add(col.bounds); continue; }
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend != null) surfaces.Add(rend.bounds);
+            }
+
+            var floatingKeys = new[] { "cup", "mug", "coffee", "book", "glass", "bottle", "pile_of", "paper" };
+
+            int removed = 0, kept = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool hit = false;
+                foreach (var k in floatingKeys) if (n.Contains(k)) { hit = true; break; }
+                if (!hit) continue;
+
+                // 家具本体（coffee_table / bookshelf 等）与剧情锚点先判为保留。
+                if (IsFurniture(n) || IsStoryAnchor(n)) { kept++; continue; }
+
+                // 保留：茶水间 _Copy 复制件、家具 / 剧情 / 笔筒层级内、落在台面包围盒内。
+                bool supported = n.Contains("_copy");
+                for (var up = tr.parent; up != null && !supported; up = up.parent)
+                {
+                    string un = up.name.ToLowerInvariant();
+                    if (IsFurniture(un) || IsStoryAnchor(un) || un.Contains("pencil_holder")) { supported = true; break; }
+                }
+                if (!supported)
+                {
+                    var p = tr.position;
+                    foreach (var b in surfaces)
+                    {
+                        float top = b.max.y;
+                        if (top < p.y - 0.62f || top > p.y + 0.15f) continue;
+                        float dx = Mathf.Max(b.min.x - p.x, 0f, p.x - b.max.x);
+                        float dz = Mathf.Max(b.min.z - p.z, 0f, p.z - b.max.z);
+                        if (Mathf.Sqrt(dx * dx + dz * dz) <= 0.45f) { supported = true; break; }
+                    }
+                }
+
+                if (supported) { kept++; continue; }
+
+                // 仅清理挂在 Floor 0 顶层、无家具 / 剧情父级的悬浮小物件；其下级书本 / 杯子随父件一并拆除。
+                bool topLevelFloor = tr.parent == null || tr.parent.name == "Floor 0";
+                if (!topLevelFloor) { kept++; continue; }
+
+                Debug.Log($"[Setup] R80 移除悬浮无支撑小物件 {tr.name} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                removed++;
+            }
+            Debug.Log($"[Setup] ✔ 第 80 轮：悬浮无支撑杯 / 书 / 纸堆移除 {removed} 件，台面 / 剧情支撑件保留 {kept} 件。");
         }
 
         static Transform FindTransformExact(string exact)
