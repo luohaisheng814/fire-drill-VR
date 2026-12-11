@@ -117,6 +117,8 @@ namespace FireSafety.EditorTools
             TestRound80Changes();
             Debug.Log("[TEST] 第81轮 北门门扇双侧复位 / 门框收口 / 墙顶天花无缝叠压");
             TestRound81Changes();
+            Debug.Log("[TEST] 第82轮 北门门扇递归对位 + 完整门框 / 隔断门对位收口 / 墙顶天花无缝");
+            TestRound82Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4941,6 +4943,78 @@ namespace FireSafety.EditorTools
                 var dr = divLeaf.GetComponentInChildren<Renderer>(true);
                 Check("第81轮：隔断门扇在位且渲染器开启", divLeaf.activeInHierarchy && dr != null && dr.enabled,
                     "active=" + divLeaf.activeInHierarchy);
+            }
+        }
+
+        static void TestRound82Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第82轮：两条疏散出口仍保留（exits=" + exits.Length + "）", exits.Length == 2, "exits=" + exits.Length);
+
+            ExitDoor north = null;
+            foreach (var d in exits) if (d != null && d.exitIndex == 1) north = d;
+            if (north != null && north.existingDoorRoot != null)
+            {
+                var leaf = north.existingDoorRoot;
+                var rbs = leaf.GetComponentsInChildren<Renderer>(true);
+                var b = rbs[0].bounds;
+                for (int i = 1; i < rbs.Length; i++) b.Encapsulate(rbs[i].bounds);
+                var c = b.center;
+                Check("第82轮：北门门扇包围盒居中于门洞 (3.34,1.01,9.60)",
+                    Mathf.Abs(c.x - 3.34f) <= 0.15f && Mathf.Abs(c.z - 9.60f) <= 0.15f &&
+                    Mathf.Abs(c.y - 1.01f) <= 0.20f,
+                    $"center=({c.x:0.00},{c.y:0.00},{c.z:0.00})");
+                int rendOn = 0, colOn = 0, cullOff = 0;
+                foreach (var r in leaf.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    if (r.enabled) rendOn++;
+                    if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Cull") &&
+                        r.sharedMaterial.GetInt("_Cull") == 0) cullOff++;
+                }
+                foreach (var cc in leaf.GetComponentsInChildren<Collider>(true))
+                    if (cc != null && cc.enabled) colOn++;
+                Check("第82轮：北门门扇渲染器 / 碰撞体在位", rendOn >= 1 && colOn >= 1,
+                    $"renderers={rendOn} colliders={colOn}");
+                Check("第82轮：北门门扇双面渲染", cullOff >= 1, "doubleSided=" + cullOff);
+            }
+
+            bool nL = GameObject.Find("R82NorthJambLeft") != null;
+            bool nR = GameObject.Find("R82NorthJambRight") != null;
+            bool nT = GameObject.Find("R82NorthFrameTop") != null;
+            Check("第82轮：北门左/右/上门框收口在位", nL && nR && nT,
+                $"jambL={nL} jambR={nR} frameTop={nT}");
+
+            var divLeaf = GameObject.Find("door_a_variant");
+            if (divLeaf != null)
+            {
+                var drbs = divLeaf.GetComponentsInChildren<Renderer>(true);
+                if (drbs.Length > 0)
+                {
+                    var db = drbs[0].bounds;
+                    for (int i = 1; i < drbs.Length; i++) db.Encapsulate(drbs[i].bounds);
+                    var dc = db.center;
+                    Check("第82轮：隔断门扇包围盒居中于门洞 (6.75,1.01,4.00)",
+                        Mathf.Abs(dc.x - 6.75f) <= 0.18f && Mathf.Abs(dc.z - 4.00f) <= 0.18f,
+                        $"center=({dc.x:0.00},{dc.y:0.00},{dc.z:0.00})");
+                }
+                var dL = GameObject.Find("R82DividerJambLeft") != null;
+                var dR = GameObject.Find("R82DividerJambRight") != null;
+                Check("第82轮：隔断门两侧竖框收口在位", dL && dR, $"jambL={dL} jambR={dR}");
+            }
+
+            var ceiling = GameObject.Find("Ceiling");
+            if (ceiling != null)
+            {
+                var cr = ceiling.GetComponentInChildren<Renderer>(true);
+                if (cr != null)
+                    Check("第82轮：天花底板与墙顶叠压（bottom≤2.98）", cr.bounds.min.y <= 2.98f,
+                        "bottom=" + cr.bounds.min.y.ToString("0.00"));
             }
         }
 

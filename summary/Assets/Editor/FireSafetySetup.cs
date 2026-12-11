@@ -212,6 +212,7 @@ namespace FireSafety.EditorTools
             SetupRound79NorthDoor();
             SetupRound80();
             SetupRound81();
+            SetupRound82();
 
             // 5.8o 第 77 轮：恢复原北窗封实墙 WindowWall_North_Solid 的活动状态（第 46 轮口径），
             // 两个重复副本中只保留一个活动，避免共面叠压；其余冗余墙仍按第 76 轮停用。
@@ -6411,6 +6412,136 @@ namespace FireSafety.EditorTools
             if (mat == null) return;
             if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", 0); // Off：双面渲染
             EditorUtility.SetDirty(mat);
+        }
+
+        /// <summary>
+        /// 递归把门扇所有子件整体平移，使渲染器包围盒中心落在 targetCenter（修正铰链偏置 / 嵌套节点导致的左偏）。
+        /// </summary>
+        static void RecenterLeaf(Transform leaf, Vector3 targetCenter)
+        {
+            if (leaf == null) return;
+            var rbs = leaf.GetComponentsInChildren<Renderer>(true);
+            if (rbs.Length == 0) return;
+            var b = rbs[0].bounds;
+            for (int i = 1; i < rbs.Length; i++) b.Encapsulate(rbs[i].bounds);
+            Vector3 delta = targetCenter - b.center;
+            if (delta.sqrMagnitude < 1e-6f) return;
+            foreach (Transform ch in leaf.GetComponentsInChildren<Transform>(true))
+                ch.position += delta;
+        }
+
+        static void SetupRound82()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+            var wallMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+            var frameMat = EnsureSetupMaterial("Assets/Materials/DoorFrameMat.mat",
+                new Color(0.22f, 0.24f, 0.27f), 0.06f);
+
+            // ---------- ① 北侧第二出口（ExitDoorB，门洞 2.85~3.83 / z=9.60）门扇对位与完整门框 ----------
+            ExitDoor north = null, east = null;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (d == null) continue;
+                if (d.exitIndex == 1) north = d; else east = d;
+            }
+            Material eastMat = null;
+            if (east != null && east.existingDoorRoot != null)
+            {
+                var er = east.existingDoorRoot.GetComponentInChildren<Renderer>(true);
+                if (er != null) eastMat = er.sharedMaterial;
+            }
+
+            if (north != null && north.existingDoorRoot != null)
+            {
+                var leaf = north.existingDoorRoot;
+                RecenterLeaf(leaf, new Vector3(3.34f, 1.01f, 9.60f));
+                foreach (var mr in leaf.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    mr.enabled = true;
+                    mr.sharedMaterial = eastMat != null ? eastMat : wallMat;
+                    MakeDoubleSided(mr.sharedMaterial);
+                }
+                foreach (var col in leaf.GetComponentsInChildren<Collider>(true)) col.enabled = true;
+
+                // 完整门框收口：左竖框 / 右竖框 / 上横梁，覆盖门洞两侧与顶部外露缺口。
+                Boxing(root.transform, "R82NorthJambLeft",
+                    new Vector3(2.85f, 1.05f, 9.60f), new Vector3(0.12f, 2.10f, 0.20f), frameMat, true);
+                Boxing(root.transform, "R82NorthJambRight",
+                    new Vector3(3.825f, 1.05f, 9.60f), new Vector3(0.12f, 2.10f, 0.20f), frameMat, true);
+                Boxing(root.transform, "R82NorthFrameTop",
+                    new Vector3(3.34f, 2.13f, 9.60f), new Vector3(1.10f, 0.12f, 0.20f), frameMat, true);
+            }
+
+            // ---------- ② 隔断室内门（door_a_variant，门洞中心 6.75,1.01,4.00）递归对位 + 两侧收口 ----------
+            var divLeaf = GameObject.Find("door_a_variant");
+            if (divLeaf != null)
+            {
+                divLeaf.SetActive(true);
+                RecenterLeaf(divLeaf.transform, new Vector3(6.75f, 1.01f, 4.00f));
+                foreach (var mr in divLeaf.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    mr.enabled = true;
+                    if (mr.sharedMaterial == null) mr.sharedMaterial = wallMat;
+                    MakeDoubleSided(mr.sharedMaterial);
+                }
+                foreach (var col in divLeaf.GetComponentsInChildren<Collider>(true)) col.enabled = true;
+
+                // 两侧竖框收口，门楣沿用 R76DividerDoorLintel。
+                Boxing(root.transform, "R82DividerJambLeft",
+                    new Vector3(6.15f, 1.05f, 4.00f), new Vector3(0.12f, 2.10f, 0.20f), frameMat, true);
+                Boxing(root.transform, "R82DividerJambRight",
+                    new Vector3(7.35f, 1.05f, 4.00f), new Vector3(0.12f, 2.10f, 0.20f), frameMat, true);
+            }
+
+            // ---------- ③ 墙顶—天花无缝：主整墙顶沿补到 3.00，天花底板下沉叠压 ----------
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name;
+                bool isMainWall = n.StartsWith("WingNNorthWall") || n.StartsWith("WingNDivider") ||
+                    n.StartsWith("WingNWestWall") || n.StartsWith("WingNEastWall") ||
+                    n.StartsWith("Wall_") || n.StartsWith("WallWest") || n == "OfficeWalls" ||
+                    n.StartsWith("WindowWall_North");
+                if (!isMainWall) continue;
+                var r = tr.GetComponentInChildren<Renderer>(true);
+                if (r == null || !tr.gameObject.activeInHierarchy) continue;
+                var b = r.bounds;
+                if (b.size.y > 2.0f && b.max.y < 2.99f)
+                {
+                    float raise = 3.00f - b.max.y;
+                    tr.position += new Vector3(0f, raise, 0f);
+                }
+            }
+            var ceiling = GameObject.Find("Ceiling");
+            if (ceiling != null)
+            {
+                ceiling.transform.position = new Vector3(0.25f, 3.03f, 0.80f);
+                ceiling.transform.localScale = new Vector3(14.00f, 0.14f, 17.60f);
+            }
+
+            // 场景守护：第 46 轮北窗封实墙挂在 OfficeWindows 下；若历史会话把根节点停用，
+            // 重新激活根节点与该实墙段，避免自检按活动层级找不到北墙。
+            var winRoot = GameObject.Find("OfficeWindows");
+            if (winRoot == null)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == "OfficeWindows") { winRoot = tr.gameObject; break; }
+                }
+            }
+            if (winRoot != null)
+            {
+                if (!winRoot.activeSelf) winRoot.SetActive(true);
+                foreach (var t in winRoot.GetComponentsInChildren<Transform>(true))
+                    if (t != null && t.name == "WindowWall_North_Solid" && !t.gameObject.activeSelf)
+                        t.gameObject.SetActive(true);
+            }
+
+            Debug.Log("[Setup] ✔ 第 82 轮：北门门扇递归对位 + 完整门框收口；隔断门扇对位 + 两侧收口；墙顶与天花无缝叠压。");
         }
 
         static Transform FindTransformExact(string exact)
