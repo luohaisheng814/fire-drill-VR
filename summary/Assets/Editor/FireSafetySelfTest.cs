@@ -115,6 +115,8 @@ namespace FireSafety.EditorTools
             TestRound79Changes();
             Debug.Log("[TEST] 第80轮 北门场景叶片复位与悬浮杯书清除");
             TestRound80Changes();
+            Debug.Log("[TEST] 第81轮 北门门扇双侧复位 / 门框收口 / 墙顶天花无缝叠压");
+            TestRound81Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -4877,6 +4879,69 @@ namespace FireSafety.EditorTools
                 if (!supported) { suspect++; suspectName = tr.name; }
             }
             Check("第80轮：顶层无残留悬浮杯 / 书 / 纸堆", suspect == 0, "suspect=" + suspect + (suspect > 0 ? " " + suspectName : ""));
+        }
+
+        static void TestRound81Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第81轮：两条疏散出口仍保留（exits=" + exits.Length + "）", exits.Length == 2, "exits=" + exits.Length);
+
+            ExitDoor north = null;
+            foreach (var d in exits) if (d != null && d.exitIndex == 1) north = d;
+            if (north != null)
+            {
+                var leaf = north.existingDoorRoot;
+                Check("第81轮：北门已绑定复位门扇", leaf != null, "leaf=" + (leaf != null));
+                if (leaf != null)
+                {
+                    int rendOn = 0, colOn = 0, cullOff = 0, rendTotal = 0;
+                    foreach (var r in leaf.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r == null) continue;
+                        rendTotal++;
+                        if (r.enabled) rendOn++;
+                        if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Cull") &&
+                            r.sharedMaterial.GetInt("_Cull") == 0) cullOff++;
+                    }
+                    foreach (var c in leaf.GetComponentsInChildren<Collider>(true))
+                        if (c != null && c.enabled) colOn++;
+                    Check("第81轮：北门门扇渲染器 / 碰撞体在位", rendOn >= 1 && colOn >= 1,
+                        $"renderers={rendOn}/{rendTotal} colliders={colOn}");
+                    Check("第81轮：北门门扇双面渲染（不被背面剔除）", cullOff >= 1, "doubleSided=" + cullOff);
+                }
+            }
+
+            // 北门门框收口（左侧竖框 + 上横框）就位。
+            bool jambL = GameObject.Find("R81NorthJambLeft") != null;
+            bool frameTop = GameObject.Find("R81NorthFrameTop") != null;
+            Check("第81轮：北门门框竖框 / 上横框收口在位", jambL && frameTop,
+                $"jambLeft={jambL} frameTop={frameTop}");
+
+            // 天花底板与墙顶轻微叠压：天花底面 ≤ 2.98 m，消除竖向透光缝。
+            var ceiling = GameObject.Find("Ceiling");
+            if (ceiling != null)
+            {
+                var cr = ceiling.GetComponentInChildren<Renderer>(true);
+                if (cr != null)
+                {
+                    float bottom = cr.bounds.min.y;
+                    Check("第81轮：天花底板与墙顶叠压（bottom≤2.98）", bottom <= 2.98f, "bottom=" + bottom.ToString("0.00"));
+                }
+            }
+
+            // 隔断门扇保持活动、渲染器在位。
+            var divLeaf = GameObject.Find("door_a_variant");
+            if (divLeaf != null)
+            {
+                var dr = divLeaf.GetComponentInChildren<Renderer>(true);
+                Check("第81轮：隔断门扇在位且渲染器开启", divLeaf.activeInHierarchy && dr != null && dr.enabled,
+                    "active=" + divLeaf.activeInHierarchy);
+            }
         }
 
         static void Check(string name, bool ok)
