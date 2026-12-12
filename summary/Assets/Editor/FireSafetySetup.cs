@@ -215,6 +215,7 @@ namespace FireSafety.EditorTools
             SetupRound82();
             SetupRound83();
             SetupRound84();
+            SetupRound85();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -6745,6 +6746,194 @@ namespace FireSafety.EditorTools
                 if (tr != null && tr.name == exact) return tr;
             }
             return null;
+        }
+
+        static void SetupRound85()
+        {
+            // ① 悬浮杯 / 书 / 小物件：复核支撑面。
+            //    茶水间 _Copy 台面复制件随台面一起平移（属合理摆设，保留）；
+            //    仅移除侦查确认无桌椅 / 台面支撑、且漂移出台面的悬浮复制杯。
+            bool IsFurniture85(string n)
+            {
+                n = n.ToLowerInvariant();
+                return n.Contains("desk") || n.Contains("table") || n.Contains("counter")
+                    || n.Contains("cabinet") || n.Contains("cupboard") || n.Contains("workbench")
+                    || n.Contains("sideboard") || n.Contains("credenza") || n.Contains("lounge")
+                    || n.Contains("shelf") || n.Contains("microwave") || n.Contains("holder")
+                    || n.Contains("pencil");
+            }
+            var surfaces85 = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!IsFurniture85(tr.name)) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col != null) { surfaces85.Add(col.bounds); continue; }
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend != null) surfaces85.Add(rend.bounds);
+            }
+
+            // 侦查（R85 杯件支撑分析）确认的两处真正漂移、无台面支撑的悬浮复制杯。
+            bool IsDriftedFloat85(Transform tr, Vector3 pos)
+            {
+                if (tr.name == "coffee_cup_f (1)_Copy" && Mathf.Abs(pos.x + 1.55f) < 0.3f && Mathf.Abs(pos.z - 1.74f) < 0.3f) return true;
+                if (tr.name == "coffee_cup_f (2)_Copy" && Mathf.Abs(pos.x + 4.98f) < 0.3f && Mathf.Abs(pos.z - 6.49f) < 0.3f) return true;
+                return false;
+            }
+
+            int propKept85 = 0, propRemoved85 = 0;
+            var propToRemove85 = new List<GameObject>();
+            var propKeys85 = new[] { "cup", "mug", "coffee", "book", "glass", "bottle", "pile_of", "paper" };
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool hit = false;
+                foreach (var k in propKeys85) if (n.Contains(k)) { hit = true; break; }
+                if (!hit) continue;
+                if (IsFurniture85(n)) { propKept85++; continue; }
+
+                // 情景火源 / 疏散路线装饰纸堆、书本等剧情锚点（按命名前缀识别）随情景保留。
+                bool IsScenarioAnchor85(string nm)
+                {
+                    return nm.StartsWith("paperroute") || nm.StartsWith("flamedecor") || nm.StartsWith("smokedecor")
+                        || nm.StartsWith("route") || nm.StartsWith("scatteredpaper") || nm.StartsWith("paperroute")
+                        || nm.Contains("scenario") || nm.Contains("alarmcallbutton") || nm.Contains("books_")
+                        || nm.Contains("pile_of_books") || nm.Contains("glass");
+                }
+                if (IsScenarioAnchor85(n)) { propKept85++; continue; }
+
+                // 先判定侦查确认的漂移悬浮复制杯（即使是 _Copy 也拆除）。
+                if (IsDriftedFloat85(tr, tr.position))
+                {
+                    propRemoved85++;
+                    propToRemove85.Add(tr.gameObject);
+                    Debug.Log($"[Setup] R85 移除漂移悬浮杯件 {tr.name} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                    continue;
+                }
+
+                // 家具 / 笔筒 / 剧情层级内的物件随父件保留。
+                bool supported = false;
+                for (var up = tr.parent; up != null; up = up.parent)
+                {
+                    string un = up.name.ToLowerInvariant();
+                    if (IsFurniture85(un) || un.Contains("pencil_holder") || un.Contains("story")) { supported = true; break; }
+                }
+                if (!supported)
+                {
+                    var rend = tr.GetComponentInChildren<Renderer>(true);
+                    if (rend != null)
+                    {
+                        var b = rend.bounds;
+                        foreach (var sb in surfaces85)
+                        {
+                            float top = sb.max.y;
+                            if (top < b.min.y - 0.09f || top > b.min.y + 0.04f) continue;
+                            float ix = Mathf.Max(0f, Mathf.Min(b.max.x, sb.max.x) - Mathf.Max(b.min.x, sb.min.x));
+                            float iz = Mathf.Max(0f, Mathf.Min(b.max.z, sb.max.z) - Mathf.Max(b.min.z, sb.min.z));
+                            if (ix * iz > 0.4f * b.size.x * b.size.z) { supported = true; break; }
+                        }
+                    }
+                }
+
+                // 非悬浮漂移的 _Copy 复制件（茶水间台面摆设）保留。
+                if (supported || n.Contains("_copy")) { propKept85++; continue; }
+
+                // 其余无支撑件先记录，避免误删。
+                propKept85++;
+                Debug.Log($"[Setup] R85 保留待核无支撑小物件 {tr.name} @({tr.position.x:0.00},{tr.position.z:0.00})");
+            }
+            foreach (var go in propToRemove85)
+            {
+                if (go != null) UnityEngine.Object.DestroyImmediate(go, true);
+            }
+
+            // ② 北门（安全出口②）门框共面叠压：R81 旧版左右立柱 / 顶框与 R82 副本包围盒完全重合，
+            //    停用 R81 冗余件，消除左立柱 Z-fighting 毛边闪烁；保留 R82 门框与门扇。
+            int jambHidden85 = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (tr.name == "R81NorthJambLeft" || tr.name == "R81NorthFrameTop")
+                {
+                    if (tr.gameObject.activeSelf) { tr.gameObject.SetActive(false); jambHidden85++; }
+                }
+            }
+
+            // ②b R82 木门框（左右立柱 / 上横框）与北侧封墙侧封板 / 门楣共面叠压，
+            //    将门框整体向室内（-z）前移 0.02 m，使门框立面突出于墙面，消除叠压条带的 Z-fighting。
+            int frameOffset85 = 0;
+            foreach (var nm in new[] { "R82NorthJambLeft", "R82NorthJambRight", "R82NorthFrameTop" })
+            {
+                var tr = FindTransformExact(nm);
+                if (tr == null) continue;
+                var lp = tr.localPosition;
+                lp.z = 9.58f;
+                tr.localPosition = lp;
+                frameOffset85++;
+            }
+
+            // ③ 东门旁墙面色差：把门洞两侧相邻的定制高墙统一为同一墙材（OfficeWallMat 暖米色），
+            //    保留门扇、门框、装饰木柱不变。
+            var wallMat85 = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+            int wallUnified85 = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name;
+                if (!(n.StartsWith("wall_medium") || n.StartsWith("wall_standard ("))) continue;
+                if (n.Contains("frame") || n.Contains("deco") || n.Contains("wood") || n.Contains("door")) continue;
+                var rb = Round84Bounds(tr);
+                if (rb.center.x < 3.5f || rb.center.x > 6.8f || rb.center.z < -0.5f || rb.center.z > 3.5f) continue;
+                var rends = tr.GetComponentsInChildren<Renderer>(true);
+                bool changed = false;
+                foreach (var r in rends)
+                {
+                    r.sharedMaterial = wallMat85;
+                    changed = true;
+                }
+                if (changed) { wallUnified85++; Debug.Log($"[Setup] R85 东门墙面统一墙材：{n}"); }
+            }
+
+            // ④ 电源总闸（配电箱）由大厅穿模位置迁入茶水间东翼，贴东墙、朝向室内，脱离灭火器 / 立柱穿模。
+            var power85 = UnityEngine.Object.FindObjectsByType<PowerSwitch>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int powerMoved85 = 0;
+            foreach (var ps in power85)
+            {
+                if (ps == null) continue;
+                var old = ps.transform.position;
+                ps.transform.SetParent(null, true);
+                ps.transform.localPosition = new Vector3(7.00f, 1.35f, 5.60f);
+                ps.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                powerMoved85++;
+                Debug.Log($"[Setup] R85 电源总闸迁入茶水间：({old.x:0.00},{old.y:0.00},{old.z:0.00}) -> (7.00,1.35,5.60)");
+            }
+
+            // ⑤ 复核持久布局根节点在编辑模式下保持激活（情景火源变体除外），避免未运行时看不到整体布局。
+            var persistentRoots85 = new[] { "Floor 0", "ExitDoor", "ExitDoorB", "OfficeWalls", "Ceiling", "DeviceCabinet", "PowerBox" };
+            int rootReactivated85 = 0;
+            foreach (var name in persistentRoots85)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == name && tr.parent == null && !tr.gameObject.activeSelf)
+                    {
+                        tr.gameObject.SetActive(true);
+                        rootReactivated85++;
+                        Debug.Log($"[Setup] R85 重新激活持久布局根节点：{name}");
+                    }
+                }
+            }
+
+            Debug.Log($"[Setup] ✔ 第 85 轮：悬浮小物件保留 {propKept85} / 移除 {propRemoved85}；北门冗余门框停用 {jambHidden85}；" +
+                $"东门统一墙面 {wallUnified85}；电源总闸迁入茶水间 {powerMoved85}；持久根节点补激活 {rootReactivated85}。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

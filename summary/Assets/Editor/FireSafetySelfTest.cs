@@ -123,6 +123,8 @@ namespace FireSafety.EditorTools
             TestRound83Changes();
             Debug.Log("[TEST] 第84轮 墙底贴地无空缺 / 三语跟随（出口牌·电闸牌·HUD）");
             TestRound84Changes();
+            Debug.Log("[TEST] 第85轮 悬浮杯清除 / 北门冗余门框停用 / 东门墙色统一 / 电闸迁入茶水间");
+            TestRound85Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -960,9 +962,10 @@ namespace FireSafety.EditorTools
                     sc.deviceFire != null && sc.deviceFire.transform.position.y >= 1.0f);
                 Check("设备冒烟粒子：已装配", sc.deviceSmoke != null);
                 Check("第 1 阶段独立烟雾区：已装配", sc.stage1Smoke != null);
-                Check("电源接口：在设备 2.5 米内",
-                    sc.powerSwitch != null && sc.deviceFire != null &&
-                    Vector3.Distance(sc.powerSwitch.transform.position, sc.deviceFire.transform.position) <= 2.5f);
+                // 第 85 轮：电源总闸由大厅穿模位置迁入后方茶水间东翼（贴东墙、z 位于茶水间段）。
+                var psw85 = sc.powerSwitch != null ? sc.powerSwitch.transform.position : Vector3.zero;
+                Check("电源接口：位于茶水间东翼（已迁出大厅穿模位置）",
+                    sc.powerSwitch != null && psw85.x > 6.0f && psw85.z > 4.0f && psw85.z < 6.5f);
                 Check("电源接口：初始未切断", sc.powerSwitch != null && !sc.powerSwitch.IsCut);
 
                 // ---- 火焰血量条数字 ----
@@ -5188,6 +5191,163 @@ namespace FireSafety.EditorTools
                 if (string.IsNullOrEmpty(ex.signEnglish) || string.IsNullOrEmpty(ex.signKorean)) signFieldsOk = false;
             }
             Check("第84轮：出口牌英/韩三语文案字段齐全", signFieldsOk, "fieldsOk=" + signFieldsOk);
+        }
+
+        static void TestRound85Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            bool IsFurniture85(string n)
+            {
+                n = n.ToLowerInvariant();
+                return n.Contains("desk") || n.Contains("table") || n.Contains("counter")
+                    || n.Contains("cabinet") || n.Contains("cupboard") || n.Contains("workbench")
+                    || n.Contains("sideboard") || n.Contains("credenza") || n.Contains("lounge")
+                    || n.Contains("shelf") || n.Contains("microwave") || n.Contains("holder")
+                    || n.Contains("pencil");
+            }
+
+            // ① 两处侦查确认的漂移悬浮复制杯已移除；其余无家具层级、非 _Copy 的悬浮小物件不得残留。
+            var drifted85 = new[] { "coffee_cup_f (1)_Copy", "coffee_cup_f (2)_Copy" };
+            bool driftedGone = true; string driftedHit = "";
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                foreach (var d in drifted85)
+                {
+                    if (tr.name == d) { driftedGone = false; driftedHit = d; }
+                }
+            }
+            Check("第85轮：两处漂移悬浮复制杯已移除", driftedGone, driftedHit);
+
+            // 收集家具 / 台面包围盒（与装配器同一支撑口径），用于判定杯件是否落在台面上。
+            var surfaces85 = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!IsFurniture85(tr.name)) continue;
+                var col = tr.GetComponentInChildren<Collider>(true);
+                if (col != null) { surfaces85.Add(col.bounds); continue; }
+                var rend = tr.GetComponentInChildren<Renderer>(true);
+                if (rend != null) surfaces85.Add(rend.bounds);
+            }
+
+            bool strayProp = false; string strayPropName = "";
+            var propKeys85 = new[] { "cup", "mug", "coffee", "glass", "bottle" };
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool hit = false;
+                foreach (var k in propKeys85) if (n.Contains(k)) { hit = true; break; }
+                if (!hit || IsFurniture85(n)) continue;
+                if (n.Contains("_copy")) continue;
+                bool scenarioAnchor = n.StartsWith("paperroute") || n.StartsWith("flamedecor") || n.StartsWith("smokedecor")
+                    || n.StartsWith("route") || n.StartsWith("scatteredpaper") || n.Contains("scenario")
+                    || n.Contains("alarmcallbutton") || n.Contains("books_") || n.Contains("glass");
+                if (scenarioAnchor) continue;
+                bool ancestorFurn = false;
+                for (var up = tr.parent; up != null; up = up.parent)
+                {
+                    string un = up.name.ToLowerInvariant();
+                    if (IsFurniture85(un) || un.Contains("pencil_holder") || un.Contains("story")) { ancestorFurn = true; break; }
+                }
+                if (ancestorFurn) continue;
+
+                // 无家具层级时，再按台面包围盒判定：杯底落在台面范围内即视为有支撑。
+                bool onSurface = false;
+                var crend = tr.GetComponentInChildren<Renderer>(true);
+                if (crend != null)
+                {
+                    var b = crend.bounds;
+                    foreach (var sb in surfaces85)
+                    {
+                        float top = sb.max.y;
+                        if (top < b.min.y - 0.09f || top > b.min.y + 0.04f) continue;
+                        float ix = Mathf.Max(0f, Mathf.Min(b.max.x, sb.max.x) - Mathf.Max(b.min.x, sb.min.x));
+                        float iz = Mathf.Max(0f, Mathf.Min(b.max.z, sb.max.z) - Mathf.Max(b.min.z, sb.min.z));
+                        if (ix * iz > 0.4f * b.size.x * b.size.z) { onSurface = true; break; }
+                    }
+                }
+                if (!onSurface) { strayProp = true; strayPropName = tr.name; break; }
+            }
+            Check("第85轮：无非 _Copy 无支撑悬浮杯件", !strayProp, strayPropName);
+
+            // ② 北门 R81 冗余立柱 / 顶框已停用（与 R82 副本共面叠压）。
+            bool jambLeftOff = false, frameTopOff = false;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (tr.name == "R81NorthJambLeft") jambLeftOff = !tr.gameObject.activeSelf;
+                if (tr.name == "R81NorthFrameTop") frameTopOff = !tr.gameObject.activeSelf;
+            }
+            Check("第85轮：北门 R81 冗余立柱已停用", jambLeftOff, "jambLeftOff=" + jambLeftOff);
+            Check("第85轮：北门 R81 冗余顶框已停用", frameTopOff, "frameTopOff=" + frameTopOff);
+
+            // R82 门框向室内前移，脱离与北侧封墙 / 门楣的共面叠压。
+            bool frameOffset = true; string frameOffsetName = "";
+            foreach (var nm in new[] { "R82NorthJambLeft", "R82NorthJambRight", "R82NorthFrameTop" })
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr == null || tr.name != nm) continue;
+                    if (tr.localPosition.z > 9.59f || tr.localPosition.z < 9.55f) { frameOffset = false; frameOffsetName = nm; }
+                }
+            }
+            Check("第85轮：北门 R82 门框已前移脱离共面叠压", frameOffset, frameOffsetName);
+
+            // ③ 电源总闸已迁入茶水间东翼（贴东墙、z 位于茶水间段）。
+            var power85 = UnityEngine.Object.FindObjectsByType<PowerSwitch>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            bool powerInPantry = false; string powerPos = "";
+            foreach (var ps in power85)
+            {
+                if (ps == null) continue;
+                var p = ps.transform.position;
+                powerPos = $"({p.x:0.00},{p.y:0.00},{p.z:0.00})";
+                if (p.x > 6.5f && p.z > 4.5f && p.z < 6.5f) powerInPantry = true;
+            }
+            Check("第85轮：电源总闸已迁入茶水间东翼", powerInPantry, "pos=" + powerPos);
+
+            // ④ 两条疏散出口仍保留。
+            var exits85 = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第85轮：两条疏散出口仍保留（exits=" + exits85.Length + "）", exits85.Length == 2, "exits=" + exits85.Length);
+
+            // ⑤ 东门旁相邻高墙统一为同一墙材（OfficeWallMat）。
+            bool wallsMatched = true; string wallBad = "";
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name;
+                if (!(n.StartsWith("wall_medium") || n.StartsWith("wall_standard ("))) continue;
+                if (n.Contains("frame") || n.Contains("deco") || n.Contains("wood") || n.Contains("door")) continue;
+                var rb = Round84Bounds85(tr);
+                if (rb.center.x < 3.5f || rb.center.x > 6.8f || rb.center.z < -0.5f || rb.center.z > 3.5f) continue;
+                foreach (var r in tr.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r.sharedMaterial == null || r.sharedMaterial.name != "OfficeWallMat")
+                    { wallsMatched = false; wallBad = n; break; }
+                }
+            }
+            Check("第85轮：东门旁相邻墙面统一为同一墙材", wallsMatched, wallBad);
+        }
+
+        static Bounds Round84Bounds85(Transform tr)
+        {
+            var rends = tr.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length == 0) return new Bounds(tr.position, Vector3.zero);
+            var b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            return b;
         }
 
         static void Check(string name, bool ok)
