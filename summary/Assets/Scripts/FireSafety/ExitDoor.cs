@@ -50,6 +50,10 @@ namespace FireSafety
 
         [Header("文案")]
         public string signText = "安全出口 EXIT";
+        [Tooltip("英文指示牌文案（中文/韩文由 signText 与 signKorean 提供）")]
+        public string signEnglish = "EXIT";
+        [Tooltip("韩文指示牌文案")]
+        public string signKorean = "비상구";
         public Color signLockedColor = new Color(0.72f, 0.22f, 0.18f);
         public Color signOpenColor = new Color(0.25f, 0.85f, 0.42f);
 
@@ -75,12 +79,31 @@ namespace FireSafety
             if (!All.Contains(this)) All.Add(this);
             Build();
             CaptureExistingDoor();
+            DrillLocale.Changed -= RefreshSignText;
+            DrillLocale.Changed += RefreshSignText;
+            RefreshSignText();
         }
 
         private void OnDestroy()
         {
+            DrillLocale.Changed -= RefreshSignText;
             All.Remove(this);
             if (Instance == this) Instance = null;
+        }
+
+        /// <summary>第 84 轮：指示牌文案跟随所选语言（中/英/韩），编号后缀 ①/② 保留。</summary>
+        public void RefreshSignText()
+        {
+            if (_signText == null) return;
+            string suffix = "";
+            if (signText != null && signText.Length > 0)
+            {
+                char last = signText[signText.Length - 1];
+                if (last == '①' || last == '②' || last == '③' || last == '④') suffix = last.ToString();
+            }
+            _signText.text = DrillLocale.T(signText, signEnglish + suffix, signKorean + suffix);
+            _signText.font = UIFont.Resolve();
+            if (_signText.font != null) _signText.material = _signText.font.material;
         }
 
         /// <summary>记录真实门的初始旋转，用于解锁时绕门轴转开。</summary>

@@ -23,6 +23,11 @@ namespace FireSafety
         public string switchName = "电源总闸";
         public string promptText = "电源总闸 · 待切断";
         public string cutText = "电源已切断 ✓";
+        // 第 84 轮：英文/韩文文案，世界空间面板随语言设置实时刷新
+        public string promptEnglish = "MAIN POWER · OFF";
+        public string promptKorean = "주 전원 · 차단 대기";
+        public string cutEnglish = "POWER OFF ✓";
+        public string cutKorean = "전원 차단 ✓";
 
         [Header("视觉（留空则由装配脚本补齐）")]
         [Tooltip("闸柄：切断时向下扳动")]
@@ -55,12 +60,30 @@ namespace FireSafety
         private void Awake()
         {
             if (lever != null) _leverStart = lever;
+            DrillLocale.Changed -= RefreshLabel;
+            DrillLocale.Changed += RefreshLabel;
             ApplyVisualState();
         }
 
         private void Start()
         {
             ApplyVisualState();
+        }
+
+        private void OnDestroy()
+        {
+            DrillLocale.Changed -= RefreshLabel;
+        }
+
+        /// <summary>第 84 轮：面板文案跟随所选语言（中/英/韩）。</summary>
+        public void RefreshLabel()
+        {
+            if (labelText == null) return;
+            labelText.font = UIFont.Resolve();
+            if (labelText.font != null) labelText.material = labelText.font.material;
+            labelText.text = IsCut
+                ? DrillLocale.T(cutText, cutEnglish, cutKorean)
+                : DrillLocale.T(promptText, promptEnglish, promptKorean);
         }
 
         private void LateUpdate()
@@ -83,7 +106,7 @@ namespace FireSafety
             if (sparks != null)
                 sparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
-            if (labelText != null) labelText.text = cutText;
+            RefreshLabel();
 
             if (audioSource != null && cutClip != null)
                 audioSource.PlayOneShot(cutClip, 0.8f);
@@ -122,7 +145,7 @@ namespace FireSafety
         private void ApplyVisualState()
         {
             if (indicator != null) indicator.color = IsCut ? new Color(0.25f, 1f, 0.35f) : new Color(1f, 0.28f, 0.18f);
-            if (labelText != null) labelText.text = IsCut ? cutText : promptText;
+            RefreshLabel();
             if (lever != null) lever.localRotation = IsCut ? Quaternion.Euler(0f, 0f, leverCutAngle) : Quaternion.identity;
         }
 

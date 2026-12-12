@@ -71,6 +71,7 @@ namespace FireSafety
         Canvas _canvas;
         CanvasGroup _group;
         Text _valueText;
+        Text _titleText;
         Text _statusText;
         Image _fill;
         RectTransform _fillRect;
@@ -86,6 +87,7 @@ namespace FireSafety
             if (Instance != null && Instance != this) { Destroy(this); return; }
             Instance = this;
             currentHp = Mathf.Clamp(currentHp, 0, Mathf.Max(1, maxHp));
+            DrillLocale.Changed += OnLocaleChanged;
             BuildUI();
         }
 
@@ -97,6 +99,7 @@ namespace FireSafety
 
         private void OnDestroy()
         {
+            DrillLocale.Changed -= OnLocaleChanged;
             if (Instance == this) Instance = null;
             if (_canvas != null)
             {
@@ -104,6 +107,9 @@ namespace FireSafety
                 else DestroyImmediate(_canvas.gameObject);
             }
         }
+
+        /// <summary>语言切换后重建生命值标题与状态文案。</summary>
+        void OnLocaleChanged() => RefreshHud();
 
         private void Update()
         {
@@ -345,6 +351,8 @@ namespace FireSafety
         void RefreshHud()
         {
             if (_valueText == null) return;
+            if (_titleText != null)
+                _titleText.text = DrillLocale.T("生命值", "HP", "체력");
             _valueText.text = currentHp.ToString("00") + " / " + maxHp.ToString("00");
 
             float ratio = (float)currentHp / Mathf.Max(1, maxHp);
@@ -356,12 +364,18 @@ namespace FireSafety
 
             if (_statusText != null)
             {
-                if (IsDead) _statusText.text = "生命值耗尽 · 演练失败";
-                else if (NearFire) _statusText.text = "火源过近 · 持续烧伤（" + FireRepeatLeft.ToString("0.0") + " 秒后 -1）";
+                if (IsDead) _statusText.text = DrillLocale.T("生命值耗尽 · 演练失败", "HP depleted · drill failed", "체력 소진 · 훈련 실패");
+                else if (NearFire) _statusText.text = DrillLocale.T("火源过近 · 持续烧伤（" + FireRepeatLeft.ToString("0.0") + " 秒后 -1）",
+                    "Too close to fire · burning (-1 in " + FireRepeatLeft.ToString("0.0") + "s)",
+                    "화원과 가까움 · 지속 피해 (" + FireRepeatLeft.ToString("0.0") + "초 후 -1)");
                 else if (InSmoke && LowPosture)
-                    _statusText.text = "烟层下方 · 低姿（" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + " 秒后 -1）";
-                else if (InSmoke) _statusText.text = "烟层中 · 站立（" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + " 秒后 -1）";
-                else _statusText.text = "状态正常 · 远离烟雾与火源";
+                    _statusText.text = DrillLocale.T("烟层下方 · 低姿（" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + " 秒后 -1）",
+                    "Below smoke · low posture (-1 in " + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + "s)",
+                    "연기층 아래 · 저자세 (" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + "초 후 -1)");
+                else if (InSmoke) _statusText.text = DrillLocale.T("烟层中 · 站立（" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + " 秒后 -1）",
+                    "In smoke · standing (-1 in " + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + "s)",
+                    "연기 속 · 서 있음 (" + (SmokeIntervalNow - _smokeTimer).ToString("0.0") + "초 후 -1)");
+                else _statusText.text = DrillLocale.T("状态正常 · 远离烟雾与火源", "OK · stay clear of smoke and fire", "정상 · 연기와 화원에서 거리 두기");
                 _statusText.color = IsDead || NearFire
                     ? new Color(1f, 0.42f, 0.32f)
                     : (InSmoke ? (LowPosture ? new Color(0.55f, 0.86f, 1f) : new Color(1f, 0.78f, 0.34f))
@@ -393,9 +407,9 @@ namespace FireSafety
             bgImg.raycastTarget = false;
             Stretch(bg.GetComponent<RectTransform>());
 
-            var title = MakeText(go.transform, "生命值", 24, new Color(0.75f, 0.92f, 1f),
+            _titleText = MakeText(go.transform, "生命值", 24, new Color(0.75f, 0.92f, 1f),
                 new Vector2(220f, 32f), new Vector2(16f, -8f), TextAnchor.MiddleLeft);
-            title.raycastTarget = false;
+            _titleText.raycastTarget = false;
 
             _valueText = MakeText(go.transform, "20 / 20", 26, Color.white,
                 new Vector2(180f, 32f), new Vector2(-16f, 8f), TextAnchor.MiddleRight);

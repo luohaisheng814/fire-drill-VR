@@ -79,17 +79,22 @@ namespace FireSafety
         void Awake()
         {
             if (vitals == null) vitals = FindObjectOfType<PlayerVitals>();
+            DrillLocale.Changed += OnLocaleChanged;
             Build();
         }
 
         void OnDestroy()
         {
+            DrillLocale.Changed -= OnLocaleChanged;
             if (_canvas != null)
             {
                 if (Application.isPlaying) Destroy(_canvas.gameObject);
                 else DestroyImmediate(_canvas.gameObject);
             }
         }
+
+        /// <summary>语言切换后按当前等级重建横幅文案。</summary>
+        void OnLocaleChanged() => Apply(CurrentTier);
 
         void Update()
         {
@@ -182,15 +187,19 @@ namespace FireSafety
             {
                 case Tier.Caution:
                     return DrillLocale.T("注意：有烟气扩散 → 低姿弯腰、湿毛巾捂住口鼻，沿绿色安全出口标志移动",
-                                         "Caution: smoke spreading — stay low, cover your mouth, follow the green exits");
+                                         "Caution: smoke spreading — stay low, cover your mouth, follow the green exits",
+                                         "주의: 연기가 확산 중 → 저자세로 허리 숙이고 수건으로 코를 막고 녹색 비상구 표지 따라 이동");
                 case Tier.Warning:
                     return DrillLocale.T("危险：已接近火源或体力下降 → 停止灭火，后撤到安全通道再判断",
-                                         "Danger: close to the fire or losing stamina — stop the attack, back off to a safe route");
+                                         "Danger: close to the fire or losing stamina — stop the attack, back off to a safe route",
+                                         "위험: 화원에 가깝거나 체력 저하 → 소화를 멈추고 안전 통로로 후퇴하여 판단");
                 case Tier.Critical:
                     return DrillLocale.T("危急：立即撤离到集合点并拨打 119，不要返回火场",
-                                         "Critical: evacuate to the assembly point and call 119 — do not re-enter");
+                                         "Critical: evacuate to the assembly point and call 119 — do not re-enter",
+                                         "위급: 즉시 집결지로 대피하고 119에 신고할 것, 화장에 되돌아오지 마세요");
                 default:
-                    return DrillLocale.T("状态正常：按现场消防计划行动", "Normal: follow the site fire plan");
+                    return DrillLocale.T("状态正常：按现场消防计划行动", "Normal: follow the site fire plan",
+                                         "정상: 현장 소방 계획에 따라 행동");
             }
         }
 

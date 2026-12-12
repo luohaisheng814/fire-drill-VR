@@ -42,6 +42,7 @@ namespace FireSafety
         CanvasGroup _group;
         Image _fill;
         Text _valueText;
+        Text _titleText;
         RectTransform _fillRect;
         float _fillWidth;
         float _fadeTimer = -1f;
@@ -60,7 +61,13 @@ namespace FireSafety
 
         private void Awake()
         {
+            DrillLocale.Changed += OnLocaleChanged;
             BuildUI();
+        }
+
+        private void OnDestroy()
+        {
+            DrillLocale.Changed -= OnLocaleChanged;
         }
 
         private void Start()
@@ -70,6 +77,9 @@ namespace FireSafety
             if (_head == null && Camera.main != null) _head = Camera.main.transform;
             Refresh(true);
         }
+
+        /// <summary>语言切换后重建火焰强度标题。</summary>
+        void OnLocaleChanged() => Refresh(false);
 
         private void LateUpdate()
         {
@@ -115,6 +125,9 @@ namespace FireSafety
         {
             if (_valueText == null || _fill == null) return;
             if (fire == null) return;
+
+            if (_titleText != null)
+                _titleText.text = DrillLocale.T("火焰强度", "Fire", "화세");
 
             float remain = Mathf.Clamp01(1f - fire.progress01);
             CurrentHp = Mathf.RoundToInt(remain * Mathf.Max(1, maxHp));
@@ -165,9 +178,9 @@ namespace FireSafety
             Stretch(bg.GetComponent<RectTransform>());
 
             // 标题
-            var title = MakeText(go.transform, titleText, 24, new Color(1f, 0.82f, 0.35f), new Vector2(230f, 30f),
+            _titleText = MakeText(go.transform, titleText, 24, new Color(1f, 0.82f, 0.35f), new Vector2(230f, 30f),
                 new Vector2(14f, -8f), TextAnchor.MiddleLeft);
-            title.raycastTarget = false;
+            _titleText.raycastTarget = false;
 
             // 条背景
             var barBg = new GameObject("BarBG", typeof(RectTransform), typeof(Image));

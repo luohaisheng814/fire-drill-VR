@@ -214,6 +214,7 @@ namespace FireSafety.EditorTools
             SetupRound81();
             SetupRound82();
             SetupRound83();
+            SetupRound84();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -6643,6 +6644,97 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log($"[Setup] ✔ 第 83 轮：侧门封板重构为 3.00 m 连续实墙；墙顶与天花无缝叠压；停用共面冗余原始墙 {hidden} 件；停用 R81 叠合旧门框 {dupHidden} 件；停用重复装饰面板 {dupPanel} 件。");
+        }
+
+        static Bounds Round84Bounds(Transform tr)
+        {
+            var rends = tr.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length == 0) return new Bounds(tr.position, Vector3.zero);
+            var b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            return b;
+        }
+
+        static Bounds Round84MeshLocal(Transform tr)
+        {
+            var mf = tr.GetComponentInChildren<MeshFilter>(true);
+            if (mf == null || mf.sharedMesh == null) return new Bounds(tr.position, Vector3.zero);
+            return mf.sharedMesh.bounds;
+        }
+
+        static bool Round84IsTallWall(Transform tr, out Bounds local)
+        {
+            local = default;
+            if (tr == null) return false;
+            string n = tr.name;
+            bool tall = n.StartsWith("WingN") || n.StartsWith("Wall_") || n.StartsWith("WallWest") ||
+                n == "OfficeWalls" || n.StartsWith("wall_medium") || n.StartsWith("wall_standard (") ||
+                n.StartsWith("WindowWall_North");
+            if (!tall) return false;
+            local = Round84MeshLocal(tr);
+            float worldH = local.size.y * tr.localScale.y;
+            return worldH > 2.0f;
+        }
+
+        static void SetupRound84()
+        {
+            // ① R83 锚地逻辑假设墙件枢轴在包围盒中心；wall_medium / wall_medium (1) 网格局部 min.y=1.25，
+            //    枢轴在底部以外，世界包围盒 center.y=3.00、min.y=1.50，墙底悬空约 1.5 m、下方留空。
+            //    本轮按网格局部包围盒反算 localPosition.y = -局部min.y×localScale.y，把墙底贴到地面 y=0；
+            //    局部包围盒在编辑模式稳定（renderer.bounds 在网格未上传时可能为零，不能作为依据）。
+            int grounded = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!Round84IsTallWall(tr, out var local)) continue;
+                float localMinY = local.min.y * tr.localScale.y;
+                float desiredLocalY = -localMinY;
+                if (Mathf.Abs(tr.localPosition.y - desiredLocalY) > 0.05f)
+                {
+                    tr.localPosition = new Vector3(tr.localPosition.x, desiredLocalY, tr.localPosition.z);
+                    grounded++;
+                    Debug.Log($"[Setup] R84 墙底贴地：{tr.name} localY={desiredLocalY:0.00} m（局部底 {local.min.y:0.00} m）");
+                }
+                // 贴地后沿 localScale.y 补高到 3.00 m（保持底面/顶面比例）。
+                var b = Round84Bounds(tr);
+                if (b.size.y > 0.01f && b.max.y < 2.99f)
+                {
+                    float sy = tr.localScale.y * (3.00f / b.size.y);
+                    tr.localScale = new Vector3(tr.localScale.x, sy, tr.localScale.z);
+                }
+            }
+
+            // ② 共面冗余扫描：同区域内两个活动高墙包围盒中心/尺寸几乎一致即判定叠压，停用后一个；
+            //    排除门、门框、门扇、标识牌与定制分隔墙，避免误拆出口构件。
+            var actives = new System.Collections.Generic.List<Transform>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name;
+                if (n.Contains("door") || n.Contains("Door") || n.Contains("jamb") || n.Contains("Jamb") ||
+                    n.Contains("Frame") || n.Contains("Leaf") || n.Contains("Sign") || n.Contains("Label"))
+                    continue;
+                if (!Round84IsTallWall(tr, out _)) continue;
+                actives.Add(tr);
+            }
+            int dupHidden = 0;
+            for (int i = 0; i < actives.Count; i++)
+            for (int j = i + 1; j < actives.Count; j++)
+            {
+                var bi = Round84Bounds(actives[i]);
+                var bj = Round84Bounds(actives[j]);
+                if (Vector3.Distance(bi.center, bj.center) < 0.02f &&
+                    (bi.size - bj.size).sqrMagnitude < 0.001f)
+                {
+                    actives[j].gameObject.SetActive(false);
+                    dupHidden++;
+                    Debug.Log($"[Setup] R84 停用共面冗余墙：{actives[j].name}（与 {actives[i].name} 叠合）");
+                }
+            }
+
+            Debug.Log($"[Setup] ✔ 第 84 轮：墙底贴地 {grounded} 件；停用共面冗余墙 {dupHidden} 件。");
         }
 
         static Transform FindTransformExact(string exact)

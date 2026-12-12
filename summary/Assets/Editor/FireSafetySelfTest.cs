@@ -121,6 +121,8 @@ namespace FireSafety.EditorTools
             TestRound82Changes();
             Debug.Log("[TEST] 第83轮 侧门封板重构连续实墙 / 墙顶天花无缝 / 停用共面冗余墙");
             TestRound83Changes();
+            Debug.Log("[TEST] 第84轮 墙底贴地无空缺 / 三语跟随（出口牌·电闸牌·HUD）");
+            TestRound84Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -2795,9 +2797,12 @@ namespace FireSafety.EditorTools
                 if (wall == null) continue;
 
                 var text = wall.GetComponentInChildren<UnityEngine.UI.Text>(true);
-                Check("第54轮：" + n + " 墙面字样为简体「手动火灾报警按钮」",
-                    text != null && text.text != null && text.text.Contains("手动火灾报警按钮"),
-                    text != null ? text.text : "null");
+                bool alarmLocalized = text != null && text.text != null && (
+                    text.text.Contains("手动火灾报警按钮") ||
+                    text.text.Contains("MANUAL CALL POINT") ||
+                    text.text.Contains("수동 화재 발신기"));
+                Check("第54轮：" + n + " 面板有本地化报警字样（中/英/韩）",
+                    alarmLocalized, text != null ? text.text : "null");
                 Check("第54轮：" + n + " 墙面字样不含繁体「火災/報警/按鈕」",
                     text != null && text.text != null
                     && !text.text.Contains("火災") && !text.text.Contains("報警") && !text.text.Contains("按鈕"));
@@ -5120,6 +5125,69 @@ namespace FireSafety.EditorTools
                     Check("第83轮：天花底板与墙顶叠压（bottom≤2.98）", cr.bounds.min.y <= 2.98f,
                         "bottom=" + cr.bounds.min.y.ToString("0.00"));
             }
+        }
+
+        static Bounds Round84BoundsOf(Transform tr)
+        {
+            var rends = tr.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length == 0) return new Bounds(tr.position, Vector3.zero);
+            var b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            return b;
+        }
+
+        static Bounds Round84MeshLocal(Transform tr)
+        {
+            var mf = tr.GetComponentInChildren<MeshFilter>(true);
+            if (mf == null || mf.sharedMesh == null) return new Bounds(tr.position, Vector3.zero);
+            return mf.sharedMesh.bounds;
+        }
+
+        static void TestRound84Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            // ① 活动高墙不得墙底悬空：min.y ≤ 0.05 m（R83 旧逻辑把 wall_medium 底面抬到 1.50 m）。
+            bool floating = false;
+            string floatingName = "";
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name;
+                bool tall = n.StartsWith("WingN") || n.StartsWith("Wall_") || n.StartsWith("WallWest") ||
+                    n == "OfficeWalls" || n.StartsWith("wall_medium") || n.StartsWith("wall_standard (") ||
+                    n.StartsWith("WindowWall_North");
+                if (!tall) continue;
+                var local = Round84MeshLocal(tr);
+                float worldMin = tr.localPosition.y + local.min.y * tr.localScale.y;
+                if (local.size.y * tr.localScale.y <= 2.0f) continue;
+                if (worldMin > 0.05f) { floating = true; floatingName = $"{n} min.y={worldMin:0.00}"; break; }
+            }
+            Check("第84轮：活动高墙墙底贴地（无下方空缺）", !floating, floatingName);
+
+            // ② 两条疏散出口仍保留；出口牌/电闸牌/HUD 均已接入三语刷新（运行时由探针复测）。
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第84轮：两条疏散出口仍保留（exits=" + exits.Length + "）", exits.Length == 2, "exits=" + exits.Length);
+
+            var power = UnityEngine.Object.FindObjectsByType<PowerSwitch>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第84轮：电闸组件在位（power=" + power.Length + "）", power.Length >= 1, "power=" + power.Length);
+
+            var vitals = UnityEngine.Object.FindObjectsByType<PlayerVitals>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第84轮：生命体征 HUD 组件在位（vitals=" + vitals.Length + "）", vitals.Length >= 1, "vitals=" + vitals.Length);
+
+            // ③ 出口牌英/韩三语文案字段非空，供运行时语言切换使用。
+            bool signFieldsOk = true;
+            foreach (var ex in exits)
+            {
+                if (string.IsNullOrEmpty(ex.signEnglish) || string.IsNullOrEmpty(ex.signKorean)) signFieldsOk = false;
+            }
+            Check("第84轮：出口牌英/韩三语文案字段齐全", signFieldsOk, "fieldsOk=" + signFieldsOk);
         }
 
         static void Check(string name, bool ok)

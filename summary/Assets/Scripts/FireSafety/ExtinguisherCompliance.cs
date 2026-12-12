@@ -132,12 +132,14 @@ namespace FireSafety
         {
             if (Instance != null && Instance != this) { Destroy(this); return; }
             Instance = this;
+            DrillLocale.Changed += OnLocaleChanged;
             BuildUI();
             RefreshRegistry();
         }
 
         void OnDestroy()
         {
+            DrillLocale.Changed -= OnLocaleChanged;
             if (Instance == this) Instance = null;
             if (_canvas != null)
             {
@@ -145,6 +147,9 @@ namespace FireSafety
                 else DestroyImmediate(_canvas.gameObject);
             }
         }
+
+        /// <summary>语言切换后重建合规提示文案。</summary>
+        void OnLocaleChanged() => Recompute();
 
         void Start()
         {
@@ -202,25 +207,33 @@ namespace FireSafety
 
             bool has = Nearest != null && !float.IsInfinity(NearestWalkDistance);
             _line1.text = has
-                ? "NFTC 101 · 最近灭火器 " + NearestWalkDistance.ToString("0.0") + " m ／ 基准 20 m"
-                : "NFTC 101 · 场景内没有可用灭火器";
+                ? DrillLocale.T("NFTC 101 · 最近灭火器 " + NearestWalkDistance.ToString("0.0") + " m ／ 基准 20 m",
+                                "NFTC 101 · nearest extinguisher " + NearestWalkDistance.ToString("0.0") + " m ／ limit 20 m",
+                                "NFTC 101 · 가장 가까운 소화기 " + NearestWalkDistance.ToString("0.0") + " m ／ 기준 20 m")
+                : DrillLocale.T("NFTC 101 · 场景内没有可用灭火器", "NFTC 101 · no available extinguisher", "NFTC 101 · 사용 가능한 소화기 없음");
             _line1.color = !has ? new Color(1f, 0.55f, 0.35f)
                 : (WithinStandard ? new Color(0.62f, 0.90f, 0.72f) : new Color(1f, 0.48f, 0.36f));
 
             if (_line2 == null) return;
             if (!has)
             {
-                _line2.text = "不要返回火场取器材 · 立即撤离并拨打 119";
+                _line2.text = DrillLocale.T("不要返回火场取器材 · 立即撤离并拨打 119",
+                                            "Do not return for gear · evacuate and call 119",
+                                            "화장에 되돌아가 장비를 챙기지 마세요 · 즉시 대피하고 119 신고");
                 _line2.color = new Color(1f, 0.55f, 0.35f);
             }
             else if (WithinStandard)
             {
-                _line2.text = "取用高度 " + MaxMountHeight.ToString("0.00") + " m ≤ 1.5 m · 共 " + RegisteredCount + " 台";
+                _line2.text = DrillLocale.T("取用高度 " + MaxMountHeight.ToString("0.00") + " m ≤ 1.5 m · 共 " + RegisteredCount + " 台",
+                                            "Mount height " + MaxMountHeight.ToString("0.00") + " m ≤ 1.5 m · " + RegisteredCount + " units",
+                                            "설치 높이 " + MaxMountHeight.ToString("0.00") + " m ≤ 1.5 m · 총 " + RegisteredCount + " 대");
                 _line2.color = new Color(0.66f, 0.80f, 0.92f);
             }
             else
             {
-                _line2.text = "已超出 20 m：不要折返取灭火器，先撤离";
+                _line2.text = DrillLocale.T("已超出 20 m：不要折返取灭火器，先撤离",
+                                            "Over 20 m: do not turn back for the extinguisher, evacuate first",
+                                            "20 m 초과: 되돌아가 소화기를 챙기지 말고 먼저 대피");
                 _line2.color = new Color(1f, 0.48f, 0.36f);
             }
         }
