@@ -119,6 +119,8 @@ namespace FireSafety.EditorTools
             TestRound81Changes();
             Debug.Log("[TEST] 第82轮 北门门扇递归对位 + 完整门框 / 隔断门对位收口 / 墙顶天花无缝");
             TestRound82Changes();
+            Debug.Log("[TEST] 第83轮 侧门封板重构连续实墙 / 墙顶天花无缝 / 停用共面冗余墙");
+            TestRound83Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -1341,23 +1343,26 @@ namespace FireSafety.EditorTools
                 boundNorth == 0 && boundPaper == 0 && boundPantry == 1,
                 "北=" + boundNorth + " 纸=" + boundPaper + " 茶=" + boundPantry);
             // 第 46 轮：北窗（电源总闸旁）按玩家要求整扇删除，墙洞封成整块实墙
-            var northSolid = GameObject.Find("WindowWall_North_Solid");
-            var northSolidR = northSolid != null ? northSolid.GetComponentInChildren<Renderer>() : null;
+            // 第 83 轮：原 WindowWall_North_Solid 与定制分隔墙共面叠压（Z-fighting 隐患）已停用；
+            // 封墙由定制 WingNDivider_West 覆盖，校验该实墙面覆盖原北窗洞跨度。
+            var sealWall = GameObject.Find("WingNDivider_West");
+            var sealR = sealWall != null ? sealWall.GetComponentInChildren<Renderer>(true) : null;
             Check("第46轮：北窗整扇删除（不再有 Window_North / WindowWall_North）",
                 GameObject.Find("Window_North") == null
                 && GameObject.Find("WindowWall_North") == null
                 && GameObject.Find("WindowFeed_North") == null
                 && GameObject.Find("WindowSmoke_North") == null
                 && GameObject.Find("Daylight_North") == null);
-            Check("第46轮：北墙封成整块实墙（x −4.75~−2.75、y 0~3、z≈3.995）",
-                northSolid != null && northSolidR != null
-                && northSolidR.bounds.min.x <= -4.70f && northSolidR.bounds.max.x >= -2.80f
-                && northSolidR.bounds.min.y <= 0.05f && northSolidR.bounds.max.y >= 2.95f
-                && Mathf.Abs(northSolidR.bounds.center.z - 3.995f) < 0.05f,
-                northSolidR != null
+            Check("第46轮：北墙封成整块实墙（定制分隔墙覆盖 x -4.75~-2.75、y 0~3、z≈4.00）",
+                sealR != null
+                && sealR.bounds.min.x <= -4.70f && sealR.bounds.max.x >= -2.80f
+                && sealR.bounds.min.y <= 0.05f && sealR.bounds.max.y >= 2.95f
+                && Mathf.Abs(sealR.bounds.center.z - 4.00f) < 0.05f,
+                sealR != null
                     ? string.Format("x[{0:F2},{1:F2}] y[{2:F2},{3:F2}] z{4:F2}",
-                        northSolidR.bounds.min.x, northSolidR.bounds.max.x,
-                        northSolidR.bounds.min.y, northSolidR.bounds.max.y, northSolidR.bounds.center.z) : "null");
+                        sealR.bounds.min.x, sealR.bounds.max.x,
+                        sealR.bounds.min.y, sealR.bounds.max.y,
+                        sealR.bounds.center.z) : "null");
             // 从室内朝北墙打射线必须命中墙（电源总闸上方原来就是窗洞）
             bool northHit = Physics.Raycast(new Vector3(-3.65f, 1.85f, 2.60f), Vector3.forward,
                 2.0f, ~0, QueryTriggerInteraction.Ignore);
@@ -4918,11 +4923,12 @@ namespace FireSafety.EditorTools
                 }
             }
 
-            // 北门门框收口（左侧竖框 + 上横框）就位。
-            bool jambL = GameObject.Find("R81NorthJambLeft") != null;
-            bool frameTop = GameObject.Find("R81NorthFrameTop") != null;
-            Check("第81轮：北门门框竖框 / 上横框收口在位", jambL && frameTop,
-                $"jambLeft={jambL} frameTop={frameTop}");
+            // 北门门框收口（左竖框 / 右竖框 / 上横框）就位；R81 同位旧件已被 R82 覆盖停用。
+            bool jambL = GameObject.Find("R82NorthJambLeft") != null;
+            bool jambR = GameObject.Find("R82NorthJambRight") != null;
+            bool frameTop = GameObject.Find("R82NorthFrameTop") != null;
+            Check("第81轮：北门门框竖框 / 上横框收口在位", jambL && jambR && frameTop,
+                $"jambLeft={jambL} jambRight={jambR} frameTop={frameTop}");
 
             // 天花底板与墙顶轻微叠压：天花底面 ≤ 2.98 m，消除竖向透光缝。
             var ceiling = GameObject.Find("Ceiling");
@@ -5014,6 +5020,104 @@ namespace FireSafety.EditorTools
                 var cr = ceiling.GetComponentInChildren<Renderer>(true);
                 if (cr != null)
                     Check("第82轮：天花底板与墙顶叠压（bottom≤2.98）", cr.bounds.min.y <= 2.98f,
+                        "bottom=" + cr.bounds.min.y.ToString("0.00"));
+            }
+        }
+
+        static void TestRound83Changes()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/Scenes/FireSafetyOffice.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+            var exits = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第83轮：两条疏散出口仍保留（exits=" + exits.Length + "）", exits.Length == 2, "exits=" + exits.Length);
+
+            var seal = GameObject.Find("R71RoomDoorSeal");
+            if (seal == null)
+            {
+                Check("第83轮：侧门封板（R71RoomDoorSeal）在位", false, "missing");
+                return;
+            }
+            Check("第83轮：侧门封板处于活动状态", seal.activeInHierarchy, "active=" + seal.activeInHierarchy);
+
+            var srb = seal.GetComponentsInChildren<Renderer>(true);
+            if (srb.Length > 0)
+            {
+                var b = srb[0].bounds;
+                for (int i = 1; i < srb.Length; i++) b.Encapsulate(srb[i].bounds);
+                var c = b.center;
+                Check("第83轮：封板横向填满门洞（x 1.25~3.25，center≈2.25）",
+                    Mathf.Abs(c.x - 2.25f) <= 0.12f && b.size.x >= 1.90f,
+                    $"center=({c.x:0.00},{c.y:0.00},{c.z:0.00}) size=({b.size.x:0.00},{b.size.y:0.00},{b.size.z:0.00})");
+                Check("第83轮：封板顶到天花底面（高≈3.00，max.y≥2.98）",
+                    b.size.y >= 2.90f && b.max.y >= 2.98f,
+                    $"max.y={b.max.y.ToString("0.00")} size.y={b.size.y.ToString("0.00")}");
+
+                int cullOff = 0;
+                foreach (var r in srb)
+                    if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Cull") &&
+                        r.sharedMaterial.GetInt("_Cull") == 0) cullOff++;
+                Check("第83轮：封板双面渲染（暗光/斜角不被背面剔除）", cullOff >= 1, "doubleSided=" + cullOff);
+            }
+
+            // 共面冗余原始墙 WindowWall_North_Solid 必须全部停用。
+            int solidActive = 0, solidTotal = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || tr.name != "WindowWall_North_Solid") continue;
+                solidTotal++;
+                if (tr.gameObject.activeInHierarchy) solidActive++;
+            }
+            Check("第83轮：共面冗余原始墙 WindowWall_North_Solid 全部停用",
+                solidActive == 0, $"active={solidActive}/{solidTotal}");
+
+            // R81 北门旧门框（左竖框/上横梁）已被 R82 同位复刻，必须停用，避免双盒叠合 Z-fighting。
+            // 注意：GameObject.Find 不返回隐藏对象，这里按 Transform 全量枚举（含 Inactive）。
+            int r81Active = 0, r81Total = 0;
+            var r81Names = new[] { "R81NorthJambLeft", "R81NorthFrameTop" };
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || System.Array.IndexOf(r81Names, tr.name) < 0) continue;
+                r81Total++;
+                if (tr.gameObject.activeInHierarchy) r81Active++;
+            }
+            Check("第83轮：R81 叠合旧门框全部停用（由 R82 门框覆盖）",
+                r81Active == 0, $"active={r81Active}/{r81Total}");
+
+            // 西侧重复装饰面板 (10) 与 (7) 同位叠合，(10) 必须停用。
+            bool extraPanelOn = false;
+            var extraPanel = GameObject.Find("wall_standard_s-deco_wood (10)");
+            if (extraPanel != null) extraPanelOn = extraPanel.activeInHierarchy;
+            Check("第83轮：西侧重复装饰面板 (10) 已停用（保留 (7)）",
+                !extraPanelOn, $"panel10Active={extraPanelOn}");
+
+            // 其余活动高墙顶沿均已抬到 3.00，无 2.99 以下残留透光缝。
+            bool lowTall = false;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name;
+                bool tall = n.StartsWith("WingN") || n.StartsWith("Wall_") || n == "OfficeWalls" ||
+                    n.StartsWith("wall_medium") || n.StartsWith("wall_standard (");
+                if (!tall) continue;
+                var r = tr.GetComponentInChildren<Renderer>(true);
+                if (r == null || !tr.gameObject.activeInHierarchy) continue;
+                var b = r.bounds;
+                if (b.size.y > 2.0f && b.max.y < 2.95f) { lowTall = true; break; }
+            }
+            Check("第83轮：无低于 2.95 m 的活动高墙（墙顶与天花无缝）", !lowTall, "lowTall=" + lowTall);
+
+            var ceiling = GameObject.Find("Ceiling");
+            if (ceiling != null)
+            {
+                var cr = ceiling.GetComponentInChildren<Renderer>(true);
+                if (cr != null)
+                    Check("第83轮：天花底板与墙顶叠压（bottom≤2.98）", cr.bounds.min.y <= 2.98f,
                         "bottom=" + cr.bounds.min.y.ToString("0.00"));
             }
         }

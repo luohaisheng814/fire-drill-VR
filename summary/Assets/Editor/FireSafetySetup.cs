@@ -213,16 +213,16 @@ namespace FireSafety.EditorTools
             SetupRound80();
             SetupRound81();
             SetupRound82();
+            SetupRound83();
 
-            // 5.8o 第 77 轮：恢复原北窗封实墙 WindowWall_North_Solid 的活动状态（第 46 轮口径），
-            // 两个重复副本中只保留一个活动，避免共面叠压；其余冗余墙仍按第 76 轮停用。
+            // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
+            // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
             int northSolid = 0;
             foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
                 FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (tr == null || tr.name != "WindowWall_North_Solid") continue;
-                if (northSolid == 0) { tr.gameObject.SetActive(true); northSolid++; }
-                else tr.gameObject.SetActive(false);
+                if (tr.gameObject.activeSelf) { tr.gameObject.SetActive(false); northSolid++; }
             }
 
             // 10. 清理历史遗留的「缺失脚本」组件
@@ -6542,6 +6542,107 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log("[Setup] ✔ 第 82 轮：北门门扇递归对位 + 完整门框收口；隔断门扇对位 + 两侧收口；墙顶与天花无缝叠压。");
+        }
+
+        static void SetupRound83()
+        {
+            var root = GameObject.Find("FireSafety") ?? new GameObject("FireSafety");
+
+            // ① 安全出口①旁侧门洞：原室内门（door_b）已在第 71 轮拆除，封板仅 2.10 m 高、偏薄、
+            //    与邻墙有色差且左侧留有 0.53 m 缺口。本轮按“能装回则装回、装不回就恢复连续实墙”的口径，
+            //    将封板重构为与左右两段原始隔墙齐平的整面实墙：
+            //      x 1.25~3.25（填满 wall_medium(1) 与 wall_medium 之间的门洞），
+            //      高 3.00 m 顶到天花底面，厚 0.08 与邻墙一致；材质取左邻隔墙，双面渲染。
+            Material neighborMat = null;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || tr.name != "wall_medium (1)") continue;
+                var nr = tr.GetComponentInChildren<Renderer>(true);
+                if (nr != null) neighborMat = nr.sharedMaterial;
+            }
+            if (neighborMat == null)
+                neighborMat = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                    new Color(0.62f, 0.50f, 0.38f), 0.05f);
+
+            Boxing(root.transform, "R71RoomDoorSeal",
+                new Vector3(2.25f, 1.50f, 0.00f),
+                new Vector3(2.00f, 3.00f, 0.08f), neighborMat, true);
+
+            var sealMr = root.transform.Find("R71RoomDoorSeal")?.GetComponent<MeshRenderer>();
+            if (sealMr != null && sealMr.sharedMaterial != null)
+                MakeDoubleSided(sealMr.sharedMaterial);
+
+            // ② 墙顶—天花无缝：所有活动高墙（含原始美术隔墙 wall_medium / wall_standard 与定制翼楼墙）
+            //    顶沿统一到 3.00 m，与天花底面（y≈2.96）叠压，消除上方透光缝与拼接黑带。
+            //    注意：原始隔墙仅 2.50 m 高，纯上抬会把底面抬离地面；这里改为沿竖直方向补足高度，
+            //    并把墙体重锚到地面（min.y=0、center.y=1.50），避免墙底悬空透光。
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name;
+                bool tall = n.StartsWith("WingN") || n.StartsWith("Wall_") || n.StartsWith("WallWest") ||
+                    n == "OfficeWalls" || n.StartsWith("wall_medium") || n.StartsWith("wall_standard (") ||
+                    n.StartsWith("WindowWall_North");
+                if (!tall) continue;
+                var r = tr.GetComponentInChildren<Renderer>(true);
+                if (r == null || !tr.gameObject.activeInHierarchy) continue;
+                var b = r.bounds;
+                if (b.size.y <= 2.0f) continue;
+                bool topShort = b.max.y < 2.99f;
+                bool floating = b.min.y > 0.05f;
+                if (!topShort && !floating) continue;
+                // 高度不足时沿 localScale.y 补足到 3.00 m（保持底面/顶面比例），再锚回地面
+                if (b.size.y < 2.99f)
+                {
+                    float sy = tr.localScale.y * (3.00f / b.size.y);
+                    tr.localScale = new Vector3(tr.localScale.x, sy, tr.localScale.z);
+                }
+                tr.position = new Vector3(tr.position.x, 1.50f, tr.position.z);
+                Debug.Log($"[Setup] R83 墙体补高并锚地：{n}（原高 {b.size.y:0.00} m，底 {b.min.y:0.00} m）");
+            }
+
+            // ③ 新区消闪烁：WindowWall_North_Solid 与定制分隔墙共面叠压（详见 RunSetup 内守卫块），
+            //    停用冗余原始墙；保留定制分隔墙、木门装饰柱、两条对外出口门框与报警按钮。
+            int hidden = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || tr.name != "WindowWall_North_Solid") continue;
+                if (tr.gameObject.activeSelf) { tr.gameObject.SetActive(false); hidden++; }
+            }
+
+            // ④ R81 北门左竖框 / 上横梁已被 R82 完整门框（左竖框 / 右竖框 / 上横梁）逐件同位复刻，
+            //    两套盒体完全叠合 → 同位置双共面盒体产生 Z-fighting 闪烁。停用 R81 旧件，保留 R82。
+            int dupHidden = 0;
+            foreach (var nm in new[] { "R81NorthJambLeft", "R81NorthFrameTop" })
+            {
+                var go = GameObject.Find(nm);
+                if (go != null && go.activeSelf) { go.SetActive(false); dupHidden++; }
+            }
+
+            // ⑤ 西侧 z=0 墙段上，wall_standard_s-deco_wood (7) 与 (10) 为同一预制体、同位置同朝向的
+            //    完全重复实例（中心 -0.75,0,0，yaw 90），叠合导致双面板 Z-fighting；停用后挂的 (10)。
+            int dupPanel = 0;
+            var keep = GameObject.Find("wall_standard_s-deco_wood (7)");
+            var extra = GameObject.Find("wall_standard_s-deco_wood (10)");
+            if (keep != null && extra != null && keep.activeSelf && extra.activeSelf)
+            {
+                var kr = keep.GetComponentInChildren<Renderer>(true);
+                var er = extra.GetComponentInChildren<Renderer>(true);
+                if (kr != null && er != null)
+                {
+                    var kb = kr.bounds; var eb = er.bounds;
+                    if (Vector3.Distance(kb.center, eb.center) < 0.02f &&
+                        (kb.size - eb.size).sqrMagnitude < 0.001f)
+                    {
+                        extra.SetActive(false); dupPanel++;
+                    }
+                }
+            }
+
+            Debug.Log($"[Setup] ✔ 第 83 轮：侧门封板重构为 3.00 m 连续实墙；墙顶与天花无缝叠压；停用共面冗余原始墙 {hidden} 件；停用 R81 叠合旧门框 {dupHidden} 件；停用重复装饰面板 {dupPanel} 件。");
         }
 
         static Transform FindTransformExact(string exact)
