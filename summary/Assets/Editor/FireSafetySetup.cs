@@ -220,6 +220,7 @@ namespace FireSafety.EditorTools
             SetupRound89();
             SetupRound90();
             SetupRound92();
+            SetupRound93();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -7223,6 +7224,132 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log("[Setup] ✔ 第 92 轮：书架避开微波炉、微波炉完整落位台面 A、电器侧共面冗余墙清扫完成。");
+        }
+
+        // 第 93 轮：茶水间电器侧报警点/灭火器合理布置；北翼邻墙墙色统一；消除共面冗余 Z-fighting 闪烁。
+        // 依据：NFTC 203（手动报警点显眼、不被遮挡、近疏散通道）；NFTC 101（灭火器近风险点、取用高度 0.75~1.5 m）；
+        // 墙色统一沿用 OfficeWallMat 暖米色；共面冗余停用沿用 R82/R83/R92 口径（保留定制 WingN*，停用原始重复副本）。
+        static void SetupRound93()
+        {
+            var wallMat93 = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
+                new Color(0.62f, 0.50f, 0.38f), 0.05f);
+
+            // ① 电器侧手动报警点（AlarmCallButton_WingEast）：原先贴在饮水机后方（被台面电器部分遮挡），
+            //    移到东墙南段净空处（z≈6.05，台面 A/B 以南、壁灯以南的过道墙面），醒目、可达、不压台面/灯具。
+            var btnE93 = FindTransformExact("AlarmCallButton_WingEast");
+            if (btnE93 != null)
+            {
+                btnE93.localPosition = new Vector3(7.00f, 0f, 6.05f);
+                btnE93.localRotation = Quaternion.Euler(0f, -90f, 0f);
+                Debug.Log("[Setup] R93 电器侧报警点移到东墙净空处：(7.00,0,6.05) yaw -90。");
+            }
+
+            // ② 北翼（z≥3.6）墙色统一：活动的原始高墙/隔断若仍挂调色板纹理（palette_*），统一换成 OfficeWallMat；
+            //    门扇/门框/书架/绿植/定制墙/家具一律保留不动。
+            bool IsExcluded93(string n)
+            {
+                n = n.ToLowerInvariant();
+                return n.Contains("door") || n.Contains("jamb") || n.Contains("frame") || n.Contains("leaf")
+                    || n.Contains("bookshelf") || n.Contains("book") || n.Contains("bamboo") || n.Contains("plant")
+                    || n.Contains("chair") || n.Contains("table") || n.Contains("desk") || n.Contains("cabinet")
+                    || n.Contains("drawer") || n.Contains("shelf") || n.Contains("dispenser") || n.Contains("microwave")
+                    || n.Contains("counter") || n.Contains("stool") || n.Contains("painting") || n.Contains("sconce")
+                    || n.Contains("lamp") || n.Contains("extinguisher") || n.Contains("bracket") || n.Contains("alarm")
+                    || n.Contains("blocker") || n.Contains("exit") || n.Contains("power") || n.Contains("lever")
+                    || n.Contains("cable") || n.Contains("fence") || n.Contains("planter") || n.Contains("lounge")
+                    || n.Contains("sofa") || n.Contains("rug") || n.Contains("bench") || n.Contains("fire");
+            }
+            int repaint93 = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (IsExcluded93(tr.name)) continue;
+                var b = Round84Bounds(tr);
+                if (b.size.magnitude < 0.05f || b.center.z < 3.6f || b.size.y < 2.0f) continue;
+                var mesh = tr.GetComponent<MeshFilter>() != null && tr.GetComponent<MeshFilter>().sharedMesh != null
+                    ? tr.GetComponent<MeshFilter>().sharedMesh.name : "";
+                bool wallish = mesh.StartsWith("Wall_") || mesh.StartsWith("wall_")
+                    || tr.name.StartsWith("wall_") || tr.name.StartsWith("wall_medium")
+                    || tr.name == "Building" || tr.name == "Floor 0" || tr.name == "FireSafety";
+                if (!wallish) continue;
+                var rends = tr.GetComponentsInChildren<Renderer>(true);
+                bool changed = false;
+                foreach (var r in rends)
+                {
+                    if (r == null || r.sharedMaterial == null) continue;
+                    if (r.sharedMaterial.name.StartsWith("palette"))
+                    {
+                        r.sharedMaterial = wallMat93;
+                        changed = true;
+                    }
+                }
+                if (changed) { repaint93++; Debug.Log($"[Setup] R93 邻墙统一墙材：{tr.name} mesh={mesh}"); }
+            }
+
+            // ③ 共面冗余清扫：北翼内高≈3 m 的墙/隔断，活动共面（距 ≤0.02 m、平面内重叠 >0.10 m）时，
+            //    保留定制 WingN*，停用原始 Building / Floor 0 / wall_* 重复副本，消除 Z-fighting 闪烁。
+            var walls93 = new List<(Transform tr, Bounds b, bool custom)>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                var n = tr.name;
+                bool wallish = n.ToLowerInvariant().Contains("wall") || n.ToLowerInvariant().Contains("part")
+                    || n.ToLowerInvariant().Contains("divider") || n == "Building" || n == "Floor 0"
+                    || n.StartsWith("wall_") || n.StartsWith("wall_medium");
+                if (!wallish) continue;
+                var b = Round84Bounds(tr);
+                if (b.size.magnitude < 0.05f || b.center.z < 3.6f || b.size.y < 2.0f) continue;
+                walls93.Add((tr, b, n.StartsWith("WingN")));
+            }
+            int hidden93 = 0;
+            bool Protected93(string n)
+            {
+                return n.StartsWith("R81") || n.StartsWith("R82") || n.StartsWith("R71")
+                    || n.StartsWith("R83") || n.StartsWith("WingN");
+            }
+            for (int i = 0; i < walls93.Count; i++)
+            {
+                for (int j = i + 1; j < walls93.Count; j++)
+                {
+                    var (ta, ba, ca) = walls93[i];
+                    var (tb, bb, cb) = walls93[j];
+                    bool xPlane = Mathf.Abs(ba.center.x - bb.center.x) < 0.02f && ba.size.x < 0.35f && bb.size.x < 0.35f;
+                    bool zPlane = Mathf.Abs(ba.center.z - bb.center.z) < 0.02f && ba.size.z < 0.35f && bb.size.z < 0.35f;
+                    if (!xPlane && !zPlane) continue;
+                    float ox = Mathf.Min(ba.max.x, bb.max.x) - Mathf.Max(ba.min.x, bb.min.x);
+                    float oz = Mathf.Min(ba.max.z, bb.max.z) - Mathf.Max(ba.min.z, bb.min.z);
+                    if ((xPlane && oz <= 0.10f) || (zPlane && ox <= 0.10f)) continue;
+                    // 保留本轮/历史定制门框与 WingN*；仅停用原始预制体重复副本（Building / Floor 0 / wall_*）。
+                    Transform victim = null;
+                    if (ca && !cb && !Protected93(tb.name)) victim = tb;
+                    else if (!ca && cb && !Protected93(ta.name)) victim = ta;
+                    if (victim != null && victim.gameObject.activeSelf)
+                    {
+                        victim.gameObject.SetActive(false);
+                        hidden93++;
+                        Debug.Log($"[Setup] R93 停用共面冗余原始墙：{victim.name}");
+                    }
+                }
+            }
+
+            // 保护项兜底：R82 隔断门两侧竖框必须保持激活（R82 收口断言），不因共面清扫被停用。
+            // 同时把竖框向茶水间一侧（+z）外挑 0.03 m，避免与分隔墙大面共面叠压产生 Z-fighting。
+            foreach (var jambName in new[] { "R82DividerJambLeft", "R82DividerJambRight" })
+            {
+                var jamb = FindTransformExact(jambName);
+                if (jamb != null)
+                {
+                    if (!jamb.gameObject.activeSelf) jamb.gameObject.SetActive(true);
+                    var p = jamb.localPosition;
+                    p.z = 4.03f;
+                    jamb.localPosition = p;
+                    Debug.Log($"[Setup] R93 隔断竖框保持激活并外挑：{jambName} z=4.03");
+                }
+            }
+
+            Debug.Log($"[Setup] ✔ 第 93 轮：电器侧报警点重排 1 处；邻墙统一墙材 {repaint93}；共面冗余停用 {hidden93}。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

@@ -139,6 +139,8 @@ namespace FireSafety.EditorTools
             TestRound91Changes();
             Debug.Log("[TEST] 第92轮 书架避开微波炉 / 微波炉完整落位台面A / 电器侧共面冗余墙清扫");
             TestRound92Changes();
+            Debug.Log("[TEST] 第93轮 电器侧报警点重排 / 邻墙墙色统一 / 共面冗余闪烁消除 / 茶水灭火器距离回归");
+            TestRound93Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5837,6 +5839,116 @@ namespace FireSafety.EditorTools
                 }
             }
             Check("第92轮：电器侧/新区无活跃共面冗余墙（无 Z-fighting 闪烁）", !coplanar);
+        }
+
+        static void TestRound93Changes()
+        {
+            Transform FindTr93(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+            bool IsExcluded93(string n)
+            {
+                n = n.ToLowerInvariant();
+                return n.Contains("door") || n.Contains("jamb") || n.Contains("frame") || n.Contains("leaf")
+                    || n.Contains("bookshelf") || n.Contains("book") || n.Contains("bamboo") || n.Contains("plant")
+                    || n.Contains("chair") || n.Contains("table") || n.Contains("desk") || n.Contains("cabinet")
+                    || n.Contains("drawer") || n.Contains("shelf") || n.Contains("dispenser") || n.Contains("microwave")
+                    || n.Contains("counter") || n.Contains("stool") || n.Contains("painting") || n.Contains("sconce")
+                    || n.Contains("lamp") || n.Contains("extinguisher") || n.Contains("bracket") || n.Contains("alarm")
+                    || n.Contains("blocker") || n.Contains("exit") || n.Contains("power") || n.Contains("lever")
+                    || n.Contains("cable") || n.Contains("fence") || n.Contains("planter") || n.Contains("lounge")
+                    || n.Contains("sofa") || n.Contains("rug") || n.Contains("bench") || n.Contains("fire");
+            }
+
+            // ① 电器侧报警点保留在东墙净空段（不被饮水机/台面遮挡）。
+            var btnE93 = FindTr93("AlarmCallButton_WingEast");
+            Check("第93轮：电器侧报警点保留", btnE93 != null);
+            if (btnE93 != null)
+            {
+                var bb = Round84Bounds85(btnE93);
+                Check("第93轮：报警点位于东墙净空段（z 5.60~6.50，x>6.70）",
+                    bb.center.z >= 5.60f && bb.center.z <= 6.50f && bb.center.x > 6.70f,
+                    $"x={bb.center.x:0.00} z={bb.center.z:0.00}");
+            }
+
+            // ② 报警点总数回归 7 处。
+            var alarms93 = UnityEngine.Object.FindObjectsByType<AlarmCallButton>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第93轮：报警点总数回归 7 处", alarms93.Length == 7, $"n={alarms93.Length}");
+
+            // ③ 墙色统一：北翼 z≥3.6 活动高墙/隔断不应再挂调色板纹理。
+            bool paletteWall93 = false;
+            string paletteDetail93 = "";
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy || IsExcluded93(tr.name)) continue;
+                var b = Round84Bounds85(tr);
+                if (b.size.magnitude < 0.05f || b.center.z < 3.6f || b.size.y < 2.0f) continue;
+                var mesh = tr.GetComponent<MeshFilter>() != null && tr.GetComponent<MeshFilter>().sharedMesh != null
+                    ? tr.GetComponent<MeshFilter>().sharedMesh.name : "";
+                bool wallish = mesh.StartsWith("Wall_") || mesh.StartsWith("wall_")
+                    || tr.name.StartsWith("wall_") || tr.name.StartsWith("wall_medium")
+                    || tr.name == "Building" || tr.name == "Floor 0" || tr.name == "FireSafety";
+                if (!wallish) continue;
+                foreach (var r in tr.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null || r.sharedMaterial == null) continue;
+                    if (r.sharedMaterial.name.StartsWith("palette"))
+                    {
+                        paletteWall93 = true;
+                        paletteDetail93 = tr.name + "/" + r.sharedMaterial.name;
+                    }
+                }
+            }
+            Check("第93轮：北翼邻墙无调色板纹理（墙色统一）", !paletteWall93, paletteDetail93);
+
+            // ④ 无活跃共面高墙（Z-fighting 闪烁）。
+            var walls93 = new List<(Transform tr, Bounds b)>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                // 门框/竖框/门扇属装饰收口件，不参与墙面共面判定（R82 已单独断言其在位）。
+                if (n.Contains("jamb") || n.Contains("frame") || n.Contains("leaf") || n.Contains("door")) continue;
+                bool wallish = n.Contains("wall") || n.Contains("part") || n.Contains("divider")
+                    || n == "building" || n == "floor 0" || n.StartsWith("wall_") || n.StartsWith("wall_medium");
+                if (!wallish) continue;
+                var b = Round84Bounds85(tr);
+                if (b.size.magnitude < 0.05f || b.center.z < 3.6f || b.size.y < 2.0f) continue;
+                walls93.Add((tr, b));
+            }
+            bool coplanar93 = false;
+            for (int i = 0; i < walls93.Count && !coplanar93; i++)
+            {
+                for (int j = i + 1; j < walls93.Count; j++)
+                {
+                    var (ta, ba) = walls93[i];
+                    var (tb, bb) = walls93[j];
+                    bool xPlane = Mathf.Abs(ba.center.x - bb.center.x) < 0.02f && ba.size.x < 0.35f && bb.size.x < 0.35f;
+                    bool zPlane = Mathf.Abs(ba.center.z - bb.center.z) < 0.02f && ba.size.z < 0.35f && bb.size.z < 0.35f;
+                    if (!xPlane && !zPlane) continue;
+                    float ox = Mathf.Min(ba.max.x, bb.max.x) - Mathf.Max(ba.min.x, bb.min.x);
+                    float oz = Mathf.Min(ba.max.z, bb.max.z) - Mathf.Max(ba.min.z, bb.min.z);
+                    if ((xPlane && oz > 0.10f) || (zPlane && ox > 0.10f)) { coplanar93 = true; break; }
+                }
+            }
+            Check("第93轮：北翼无活跃共面冗余墙（无 Z-fighting 闪烁）", !coplanar93);
+
+            // ⑤ 回归：茶水间灭火器仍在火源 3.5 m 内（不被本次重排带偏）。
+            var ext0393 = FindTr93("Extinguisher03");
+            if (ext0393 != null)
+            {
+                var d93 = Vector3.Distance(ext0393.position, new Vector3(-3.20f, 1.06f, 8.60f));
+                Check("第93轮：茶水间灭火器仍在火源 3.5 m 内", d93 <= 3.50f, $"d={d93:0.00}");
+            }
         }
 
         static Bounds Round84Bounds85(Transform tr)
