@@ -219,6 +219,7 @@ namespace FireSafety.EditorTools
             SetupRound88();
             SetupRound89();
             SetupRound90();
+            SetupRound92();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -7130,6 +7131,98 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log("[Setup] ✔ 第 90 轮：电气出生点避开家具包围盒并朝向配电柜；清理茶水电器台面叠放水杯副本；饮水机居中落位。");
+        }
+
+        // 第 92 轮：解除书架对微波炉的遮挡/穿插，把书架移到茶水间东北角贴北墙；
+        // 微波炉完整落在台面 A 上并与东墙保留净距；清扫电器侧与新区共面叠压的冗余墙，消除 Z-fighting 闪烁。
+        static void SetupRound92()
+        {
+            Bounds R92Bounds(Transform tr)
+            {
+                var r = tr.GetComponentsInChildren<Renderer>(true);
+                if (r.Length == 0) return new Bounds(tr.position, Vector3.zero);
+                var b = r[0].bounds;
+                for (int i = 1; i < r.Length; i++) b.Encapsulate(r[i].bounds);
+                return b;
+            }
+
+            // ① 书架：原先压在微波炉后右侧，遮挡并与微波炉侧面穿插。移到东北角贴北墙、横放（进深沿 x），
+            //    避开北门门洞（x≤4.35）、台面 A（z≤8.70）与微波炉。
+            var shelf = FindTransformExact("WingNBookshelf");
+            if (shelf != null)
+            {
+                shelf.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                shelf.position = new Vector3(5.85f, 0.90f, 9.30f);
+                Debug.Log("[Setup] R92 书架移至东北角贴北墙，避开微波炉与台面 A。");
+            }
+
+            // ② 微波炉：定位实体包围盒，确认完整落在台面 A 上、与东墙保留 ≥0.12 m 净距，前端朝过道。
+            Transform mw = null;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr != null && tr.name.ToLowerInvariant().Contains("microwave")) { mw = tr; break; }
+            }
+            Transform counterA = FindTransformExact("counter_b_3_Copy");
+            if (mw != null && counterA != null)
+            {
+                var mb = R92Bounds(mw);
+                var cb = R92Bounds(counterA);
+                // 若微波炉东侧穿到东墙内（内面 x≈7.06），沿 x 内收；若未落在台面 A 上，平移回台面 A 中心。
+                float eastInner = 7.06f;
+                if (mb.max.x > eastInner - 0.12f)
+                {
+                    float pull = mb.max.x - (eastInner - 0.12f);
+                    mw.position = new Vector3(mw.position.x - pull, mw.position.y, mw.position.z);
+                    mb = R92Bounds(mw);
+                }
+                bool onCounter = mb.min.x >= cb.min.x - 0.05f && mb.max.x <= cb.max.x + 0.05f
+                    && mb.min.z >= cb.min.z - 0.05f && mb.max.z <= cb.max.z + 0.05f;
+                if (!onCounter)
+                {
+                    mw.position = new Vector3(cb.center.x, 0.958f, cb.center.z);
+                    Debug.Log("[Setup] R92 微波炉归位到台面 A 中心。");
+                }
+            }
+
+            // ③ 共面冗余墙清扫：新区（z>4）墙高≈3 m，若两面墙大面距 ≤0.02 m 且在另外两轴重叠 >0.10 m，
+            //    停用其中非定制 WingN* 的原始美术墙副本（Z-fighting 闪烁源）；定制分隔墙保留。
+            var walls = new List<(Transform tr, Bounds b)>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool wallish = n.Contains("wall") || n.Contains("part") || n.Contains("divider");
+                if (!wallish) continue;
+                var b = R92Bounds(tr);
+                if (b.size.magnitude < 0.05f || b.center.z <= 4.0f || b.size.y < 2.0f) continue;
+                walls.Add((tr, b));
+            }
+            for (int i = 0; i < walls.Count; i++)
+            {
+                for (int j = i + 1; j < walls.Count; j++)
+                {
+                    var (ta, ba) = walls[i];
+                    var (tb, bb) = walls[j];
+                    bool xPlane = Mathf.Abs(ba.center.x - bb.center.x) < 0.02f && ba.size.x < 0.35f && bb.size.x < 0.35f;
+                    bool zPlane = Mathf.Abs(ba.center.z - bb.center.z) < 0.02f && ba.size.z < 0.35f && bb.size.z < 0.35f;
+                    if (!xPlane && !zPlane) continue;
+                    float ox = Mathf.Min(ba.max.x, bb.max.x) - Mathf.Max(ba.min.x, bb.min.x);
+                    float oz = Mathf.Min(ba.max.z, bb.max.z) - Mathf.Max(ba.min.z, bb.min.z);
+                    bool overlap = xPlane ? oz > 0.10f : ox > 0.10f;
+                    if (!overlap) continue;
+                    // 停用非定制（非 WingN 前缀）的冗余副本，保留定制墙。
+                    Transform redundant = ta.name.StartsWith("WingN") ? (tb.name.StartsWith("WingN") ? null : tb) : ta;
+                    if (redundant != null && redundant.gameObject.activeInHierarchy)
+                    {
+                        Debug.Log($"[Setup] R92 停用共面冗余墙 {redundant.name}（与 {ta.name} / {tb.name} 叠压消闪烁）");
+                        redundant.gameObject.SetActive(false);
+                    }
+                }
+            }
+
+            Debug.Log("[Setup] ✔ 第 92 轮：书架避开微波炉、微波炉完整落位台面 A、电器侧共面冗余墙清扫完成。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

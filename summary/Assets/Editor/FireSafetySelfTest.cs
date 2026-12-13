@@ -137,6 +137,8 @@ namespace FireSafety.EditorTools
             TestRound90Changes();
             Debug.Log("[TEST] 第91轮 双空地等大放大与东北角连通 / 常驻重开卡片 / 报到兜底展开室外知识板");
             TestRound91Changes();
+            Debug.Log("[TEST] 第92轮 书架避开微波炉 / 微波炉完整落位台面A / 电器侧共面冗余墙清扫");
+            TestRound92Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5736,6 +5738,105 @@ namespace FireSafety.EditorTools
             // ③ 到达集合点报到时兜底展开室外通用知识墙与情景专属展板。
             var dirSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/DrillFlowDirector.cs");
             Check("第91轮：报到兜底展开室外知识板", dirSrc.Contains("RevealPlazaKnowledge"));
+        }
+
+        static void TestRound92Changes()
+        {
+            Transform FindTr92(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+            Transform FindMicrowave92()
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name.ToLowerInvariant().Contains("microwave")) return tr;
+                }
+                return null;
+            }
+
+            var mw = FindMicrowave92();
+            var shelf = FindTr92("WingNBookshelf");
+            var counterA = FindTr92("counter_b_3_Copy");
+
+            Check("第92轮：微波炉保留在电器侧", mw != null);
+            if (mw != null)
+            {
+                var mb = Round84Bounds85(mw);
+                // 与东墙内面（x≈7.06）保留 ≥0.12 m 净距，避免贴墙被视角裁切。
+                Check("第92轮：微波炉与东墙保留净距（≥0.12 m）",
+                    mb.max.x <= 7.06f - 0.12f,
+                    $"eastX={mb.max.x:0.00}");
+                if (counterA != null)
+                {
+                    var cb = Round84Bounds85(counterA);
+                    bool inside = mb.min.x >= cb.min.x - 0.05f && mb.max.x <= cb.max.x + 0.05f
+                        && mb.min.z >= cb.min.z - 0.05f && mb.max.z <= cb.max.z + 0.05f;
+                    Check("第92轮：微波炉完整落在台面 A 上", inside,
+                        $"MW x[{mb.min.x:0.00},{mb.max.x:0.00}] z[{mb.min.z:0.00},{mb.max.z:0.00}] / 台面 x[{cb.min.x:0.00},{cb.max.x:0.00}] z[{cb.min.z:0.00},{cb.max.z:0.00}]");
+                }
+            }
+
+            if (shelf != null)
+            {
+                var sb = Round84Bounds85(shelf);
+                // 避开北门门洞（x≤4.35）。
+                Check("第92轮：书架避开北门门洞", sb.min.x > 4.35f, $"minX={sb.min.x:0.00}");
+                if (counterA != null)
+                {
+                    var cb = Round84Bounds85(counterA);
+                    bool sx = sb.max.x > cb.min.x - 0.02f && sb.min.x < cb.max.x + 0.02f;
+                    bool sz = sb.max.z > cb.min.z - 0.02f && sb.min.z < cb.max.z + 0.02f;
+                    Check("第92轮：书架与台面 A 不相交", !(sx && sz),
+                        $"书架 x[{sb.min.x:0.00},{sb.max.x:0.00}] z[{sb.min.z:0.00},{sb.max.z:0.00}]");
+                }
+            }
+
+            if (mw != null && shelf != null)
+            {
+                var mb = Round84Bounds85(mw);
+                var sb = Round84Bounds85(shelf);
+                bool ox = mb.max.x > sb.min.x - 0.02f && mb.min.x < sb.max.x + 0.02f;
+                bool oz = mb.max.z > sb.min.z - 0.02f && mb.min.z < sb.max.z + 0.02f;
+                Check("第92轮：书架不再遮挡/穿插微波炉", !(ox && oz),
+                    $"MW x[{mb.min.x:0.00},{mb.max.x:0.00}] z[{mb.min.z:0.00},{mb.max.z:0.00}] 书架 x[{sb.min.x:0.00},{sb.max.x:0.00}] z[{sb.min.z:0.00},{sb.max.z:0.00}]");
+            }
+
+            // 新区共面冗余墙清扫：高≈3 m 的墙，不应存在两面大面距 ≤0.02 m 且两轴重叠 >0.10 m 的活跃叠压。
+            var walls = new List<(Transform tr, Bounds b)>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool wallish = n.Contains("wall") || n.Contains("part") || n.Contains("divider");
+                if (!wallish) continue;
+                var b = Round84Bounds85(tr);
+                if (b.size.magnitude < 0.05f || b.center.z <= 4.0f || b.size.y < 2.0f) continue;
+                walls.Add((tr, b));
+            }
+            bool coplanar = false;
+            for (int i = 0; i < walls.Count && !coplanar; i++)
+            {
+                for (int j = i + 1; j < walls.Count; j++)
+                {
+                    var (ta, ba) = walls[i];
+                    var (tb, bb) = walls[j];
+                    bool xPlane = Mathf.Abs(ba.center.x - bb.center.x) < 0.02f && ba.size.x < 0.35f && bb.size.x < 0.35f;
+                    bool zPlane = Mathf.Abs(ba.center.z - bb.center.z) < 0.02f && ba.size.z < 0.35f && bb.size.z < 0.35f;
+                    if (!xPlane && !zPlane) continue;
+                    float ox = Mathf.Min(ba.max.x, bb.max.x) - Mathf.Max(ba.min.x, bb.min.x);
+                    float oz = Mathf.Min(ba.max.z, bb.max.z) - Mathf.Max(ba.min.z, bb.min.z);
+                    if ((xPlane && oz > 0.10f) || (zPlane && ox > 0.10f)) { coplanar = true; break; }
+                }
+            }
+            Check("第92轮：电器侧/新区无活跃共面冗余墙（无 Z-fighting 闪烁）", !coplanar);
         }
 
         static Bounds Round84Bounds85(Transform tr)
