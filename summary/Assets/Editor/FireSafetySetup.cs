@@ -216,6 +216,7 @@ namespace FireSafety.EditorTools
             SetupRound83();
             SetupRound84();
             SetupRound85();
+            SetupRound88();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -6934,6 +6935,66 @@ namespace FireSafety.EditorTools
 
             Debug.Log($"[Setup] ✔ 第 85 轮：悬浮小物件保留 {propKept85} / 移除 {propRemoved85}；北门冗余门框停用 {jambHidden85}；" +
                 $"东门统一墙面 {wallUnified85}；电源总闸迁入茶水间 {powerMoved85}；持久根节点补激活 {rootReactivated85}。");
+        }
+
+        // 第 88 轮：纸张情景两个出生点移到西侧过道净空，不再压在办公工位 / 抽屉 / 柜包围盒内。
+        static void SetupRound88()
+        {
+            var spawnRoot = GameObject.Find("DrillSpawnPoints");
+            if (spawnRoot == null) spawnRoot = new GameObject("DrillSpawnPoints");
+            var g2 = EnsureGroup(spawnRoot.transform, "SpawnGroup02");
+
+            // 收集纸张区（x<1.5、z<0.5）内激活的工位/柜/桌/抽屉包围盒。
+            var furniture = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                string n = tr.name.ToLowerInvariant();
+                bool isFurn = n.Contains("desk") || n.Contains("cabinet") || n.Contains("drawer")
+                    || n.Contains("table") || n.Contains("counter") || n.Contains("bookshelf")
+                    || n.Contains("sofa") || n.Contains("stool");
+                if (!isFurn) continue;
+                var b = Round84Bounds(tr);
+                if (b.size.sqrMagnitude < 0.001f) continue;
+                if (b.center.x > 1.5f || b.center.z > 0.5f) continue;
+                furniture.Add(b);
+            }
+
+            bool PointClear(Vector3 p)
+            {
+                foreach (var b in furniture)
+                {
+                    if (p.x > b.min.x - 0.25f && p.x < b.max.x + 0.25f
+                        && p.z > b.min.z - 0.25f && p.z < b.max.z + 0.25f
+                        && p.y > b.min.y - 0.1f && p.y < b.max.y + 0.1f) return false;
+                }
+                return true;
+            }
+
+            var targets88 = new (string name, Vector3 pos)[]
+            {
+                ("Spawn01", new Vector3(0.20f, 0f, -2.20f)),
+                ("Spawn02", new Vector3(-2.00f, 0f, -4.00f)),
+            };
+            int moved88 = 0;
+            var paperLook88 = new Vector3(-6.10f, 1.0f, -4.70f);
+            foreach (var t in targets88)
+            {
+                if (g2.Find(t.name) == null) continue;
+                if (PointClear(t.pos))
+                {
+                    EnsureSpawn(g2, t.name, t.pos, paperLook88);
+                    moved88++;
+                    Debug.Log($"[Setup] R88 纸张出生点外移：{t.name} -> ({t.pos.x:0.00},{t.pos.z:0.00})");
+                }
+                else
+                {
+                    Debug.LogWarning($"[Setup] R88 目标过道与家具包围盒相交，保留 {t.name} 原位。");
+                }
+            }
+
+            Debug.Log($"[Setup] ✔ 第 88 轮：纸张出生点外移 {moved88}/2（家具包围盒 {furniture.Count} 件）。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

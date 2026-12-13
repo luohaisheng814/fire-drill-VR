@@ -33,6 +33,8 @@ namespace FireSafety
         public float lineSize = 26;
 
         readonly List<GameObject> _built = new List<GameObject>();
+        readonly List<GameObject> _boardRoots = new List<GameObject>();
+        readonly List<List<GameObject>> _postsByBoard = new List<List<GameObject>>();
         Transform _root;
         bool _subscribed;
 
@@ -72,17 +74,61 @@ namespace FireSafety
             _revealed = true;
             if (!IsBuilt) Build();
             if (_root != null) _root.gameObject.SetActive(true);
+            ApplyScenarioFilter();
         }
 
         /// <summary>自检 / 探针复位：重新回到「出门前隐藏」状态。</summary>
         public void ResetReveal() => _revealed = false;
 
-        void OnLocaleChanged() { Build(); }
+        /// <summary>自检入口：按当前演练情景重新过滤展板显隐。</summary>
+        public void FilterForTest() => ApplyScenarioFilter();
+
+        /// <summary>自检入口：读取某块展板画布是否激活。</summary>
+        public bool IsBoardActiveForTest(int index) =>
+            index >= 0 && index < _boardRoots.Count && _boardRoots[index] != null && _boardRoots[index].activeSelf;
+
+        void OnLocaleChanged()
+        {
+            if (this == null) return;   // 编辑模式下已销毁的残留实例不再重建，避免 MissingReference
+            Build();
+            ApplyScenarioFilter();
+        }
+
+        /// <summary>
+        /// 第 88 轮：到达空地后只点亮当前演练情景对应的展板，其余两块隐藏；
+        /// 无法识别当前情景（操作演练 / 独立情形 / 未知）时三块全部显示。
+        /// </summary>
+        void ApplyScenarioFilter()
+        {
+            string key = CurrentScenarioKey();
+            for (int i = 0; i < boards.Length; i++)
+            {
+                bool show = key == null || boards[i].id == key;
+                if (i < _boardRoots.Count && _boardRoots[i] != null)
+                    _boardRoots[i].SetActive(show);
+                if (i < _postsByBoard.Count && _postsByBoard[i] != null)
+                    foreach (var post in _postsByBoard[i])
+                        if (post != null) post.SetActive(show);
+            }
+        }
+
+        static string CurrentScenarioKey()
+        {
+            var ds = DrillScenario.Instance;
+            if (ds == null || ds.CurrentScenario == null) return null;
+            string s = ds.CurrentScenario.shortName ?? "";
+            if (s.Contains("电")) return "电气";
+            if (s.Contains("纸")) return "纸张";
+            if (s.Contains("茶")) return "茶水间";
+            return null;
+        }
 
         void Clear()
         {
             foreach (var go in _built) if (go != null) Destroy(go);
             _built.Clear();
+            _boardRoots.Clear();
+            _postsByBoard.Clear();
             _root = null;
         }
 
@@ -202,6 +248,7 @@ namespace FireSafety
 
         void Build()
         {
+            if (this == null) return;
             Clear();
             if (boards == null) return;
 
@@ -226,6 +273,9 @@ namespace FireSafety
             // （第 56 轮玩家视角实测：站在门口看过去每块板只露出标题和头两行，其余被地面切掉）。
             go.transform.position = spec.center + Vector3.up * (spec.bottom + spec.size.y * 0.5f);
             go.transform.rotation = Quaternion.Euler(0f, spec.yaw, 0f);
+            _boardRoots.Add(go);
+            var posts = new List<GameObject>();
+            _postsByBoard.Add(posts);
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingOrder = 310;
@@ -281,6 +331,7 @@ namespace FireSafety
                     mat.color = new Color(0.32f, 0.30f, 0.28f);
                     r.sharedMaterial = mat;
                 }
+                posts.Add(post);
                 _built.Add(post);
             }
         }

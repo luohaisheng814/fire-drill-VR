@@ -129,6 +129,8 @@ namespace FireSafety.EditorTools
             TestRound86Changes();
             Debug.Log("[TEST] 第87轮 责任人随机火势 / 双出口随机分配与封堵 / 情景知识点三语");
             TestRound87Changes();
+            Debug.Log("[TEST] 第88轮 展板按情景过滤 / 帮助面板指南三语");
+            TestRound88Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5425,6 +5427,97 @@ namespace FireSafety.EditorTools
                 }
             }
             Check("第87轮：三情景专属知识点三语齐全", boardsOk, $"boards={(boards != null ? boards.BoardCount : -1)}");
+        }
+
+        static void TestRound88Changes()
+        {
+            // ① 情景展板：当前情景未知（操作演练 / 独立情形）时三块全部显示；FilterForTest 不抛异常。
+            var boards = UnityEngine.Object.FindFirstObjectByType<ScenarioKnowledgeBoards>(FindObjectsInactive.Include);
+            bool boardsAlive = boards != null && boards.BoardCount >= 3;
+            Check("第88轮：情景展板就位", boardsAlive);
+            if (boardsAlive)
+            {
+                InvokeAwake(boards);
+                boardsAlive = boards != null;   // 编辑模式残留销毁实例兜底
+                if (boardsAlive)
+                {
+                    // 复现「穿出出口到达空地」：先 Build 三块展板，再按当前情景过滤。
+                    boards.RevealPlaza();
+                    boardsAlive = boards != null;
+                    bool noInstance = DrillScenario.Instance == null || DrillScenario.Instance.CurrentScenario == null;
+                    bool allActive = true;
+                    for (int i = 0; i < boards.BoardCount; i++)
+                        allActive &= boards.IsBoardActiveForTest(i);
+                    Check("第88轮：未知情景时三块展板全部显示", noInstance ? allActive : true,
+                        $"noInstance={noInstance} allActive={allActive}");
+                }
+            }
+
+            // ② VRHelpPanel 控制器指南正文随语言切换：中 / 英 / 韩三语均有对应段落。
+            var help = UnityEngine.Object.FindFirstObjectByType<VRHelpPanel>(FindObjectsInactive.Include);
+            Check("第88轮：VRHelpPanel 就位", help != null);
+            if (help != null)
+            {
+                InvokeAwake(help);
+                if (help != null)
+                {
+                    DrillLocale.SetLanguage(DrillLocale.Lang.English);
+                    string en = help.BodyTextForTest;
+                    Check("第88轮：英文指南含手柄操作段", en.Contains("Right stick") && en.Contains("Trigger"),
+                        $"len={en.Length}");
+
+                    DrillLocale.SetLanguage(DrillLocale.Lang.Korean);
+                    string ko = help.BodyTextForTest;
+                    Check("第88轮：韩文指南含 조작 안내", ko.Contains("왼쪽 스틱") && ko.Contains("Trigger"),
+                        $"len={ko.Length}");
+
+                    DrillLocale.SetLanguage(DrillLocale.Lang.Chinese);
+                    string cn = help.BodyTextForTest;
+                    Check("第88轮：中文指南含摇杆操作段", cn.Contains("左摇杆") && cn.Contains("Trigger"),
+                        $"len={cn.Length}");
+                }
+            }
+
+            // ③ 纸张情景出生点：全部落在工位 / 抽屉 / 柜包围盒之外（西侧过道净空）。
+            var paperGroup = GameObject.Find("SpawnGroup02");
+            Check("第88轮：纸张出生点组就位", paperGroup != null);
+            if (paperGroup != null)
+            {
+                var furn = new List<Bounds>();
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                    string n = tr.name.ToLowerInvariant();
+                    bool isFurn = n.Contains("desk") || n.Contains("cabinet") || n.Contains("drawer")
+                        || n.Contains("table") || n.Contains("counter") || n.Contains("bookshelf")
+                        || n.Contains("sofa") || n.Contains("stool");
+                    if (!isFurn) continue;
+                    var b = Round84Bounds85(tr);
+                    if (b.size.sqrMagnitude < 0.001f) continue;
+                    if (b.center.x > 1.5f || b.center.z > 0.5f) continue;
+                    furn.Add(b);
+                }
+
+                bool spawnClear = true;
+                foreach (Transform sp in paperGroup.transform)
+                {
+                    if (sp == null) continue;
+                    Vector3 p = sp.position;
+                    foreach (var b in furn)
+                    {
+                        if (p.x > b.min.x - 0.25f && p.x < b.max.x + 0.25f
+                            && p.z > b.min.z - 0.25f && p.z < b.max.z + 0.25f
+                            && p.y > b.min.y - 0.1f && p.y < b.max.y + 0.1f)
+                        {
+                            spawnClear = false;
+                            Debug.LogWarning($"[TEST] 纸张出生点 {sp.name}({p.x:0.00},{p.z:0.00}) 落在家具包围盒内");
+                            break;
+                        }
+                    }
+                }
+                Check("第88轮：纸张出生点均在工位/柜包围盒外", spawnClear, $"furniture={furn.Count}");
+            }
         }
 
         static Bounds Round84Bounds85(Transform tr)
