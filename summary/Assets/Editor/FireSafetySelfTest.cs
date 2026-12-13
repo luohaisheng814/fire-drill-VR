@@ -133,6 +133,8 @@ namespace FireSafety.EditorTools
             TestRound88Changes();
             Debug.Log("[TEST] 第89轮 总闸穿墙走线 / 茶水间电器-休息分区与过道净空");
             TestRound89Changes();
+            Debug.Log("[TEST] 第90轮 电气出生点净空 / 茶水电器台面水杯清理与饮水机居中");
+            TestRound90Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5610,6 +5612,88 @@ namespace FireSafety.EditorTools
                 }
                 Check("第89轮：茶水间出生点在家具包围盒外", clear);
             }
+        }
+
+        static void TestRound90Changes()
+        {
+            bool IsFurn90(string n)
+            {
+                n = n.ToLowerInvariant();
+                return n.Contains("desk") || n.Contains("table") || n.Contains("chair") || n.Contains("stool")
+                    || n.Contains("drawer") || n.Contains("cabinet") || n.Contains("shelf") || n.Contains("sofa")
+                    || n.Contains("counter") || n.Contains("bookshelf");
+            }
+
+            // 收集主办公区（z<4）家具包围盒。
+            var furn = new List<Bounds>();
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                if (!IsFurn90(tr.name)) continue;
+                var b = Round84Bounds85(tr);
+                if (b.size.magnitude < 0.05f || b.center.z > 4.0f) continue;
+                furn.Add(b);
+            }
+
+            // ① 电气情景出生点：两个就位、无孤儿 Spawn03、均在家具包围盒外。
+            var g1 = GameObject.Find("SpawnGroup01");
+            Check("第90轮：电气情景出生点组就位", g1 != null);
+            if (g1 != null)
+            {
+                var s01 = g1.transform.Find("Spawn01");
+                var s02 = g1.transform.Find("Spawn02");
+                var orphan = g1.transform.Find("Spawn03");
+                Check("第90轮：电气 Spawn01/Spawn02 就位", s01 != null && s02 != null);
+                Check("第90轮：无孤儿 Spawn03", orphan == null);
+                bool clear01 = true, clear02 = true;
+                if (s01 != null)
+                {
+                    var p = s01.position;
+                    foreach (var b in furn)
+                        if (p.x > b.min.x - 0.25f && p.x < b.max.x + 0.25f && p.z > b.min.z - 0.25f && p.z < b.max.z + 0.25f)
+                        { clear01 = false; break; }
+                }
+                if (s02 != null)
+                {
+                    var p = s02.position;
+                    foreach (var b in furn)
+                        if (p.x > b.min.x - 0.25f && p.x < b.max.x + 0.25f && p.z > b.min.z - 0.25f && p.z < b.max.z + 0.25f)
+                        { clear02 = false; break; }
+                }
+                Check("第90轮：电气 Spawn01 在家具包围盒外", clear01);
+                Check("第90轮：电气 Spawn02 在家具包围盒外", clear02,
+                    s02 != null ? s02.position.ToString("F2") : "null");
+            }
+
+            // ② 茶水间翼（z>4）不再有叠放的水杯副本。
+            int leftoverCups = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (tr.name.StartsWith("coffee_cup") && tr.name.EndsWith("_Copy") && tr.position.z > 4.0f)
+                    leftoverCups++;
+            }
+            Check("第90轮：茶水电器台面叠放水杯副本已清理", leftoverCups == 0, "cups=" + leftoverCups);
+
+            // ③ 饮水机居中落位台面 B，微波炉保留在电器侧。
+            var disp = GameObject.Find("R89WaterDispenser");
+            Check("第90轮：饮水机就位", disp != null);
+            if (disp != null)
+            {
+                var p = disp.transform.position;
+                Check("第90轮：饮水机居中落位台面 B（x≈6.45,z≈7.20）",
+                    Mathf.Abs(p.x - 6.45f) < 0.15f && Mathf.Abs(p.z - 7.20f) < 0.15f,
+                    p.ToString("F2"));
+            }
+            bool microwave = false;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (tr != null && tr.name.ToLowerInvariant().Contains("microwave")) microwave = true;
+            }
+            Check("第90轮：电器侧微波炉保留", microwave);
         }
 
         static Bounds Round84Bounds85(Transform tr)

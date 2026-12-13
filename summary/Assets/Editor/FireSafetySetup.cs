@@ -218,6 +218,7 @@ namespace FireSafety.EditorTools
             SetupRound85();
             SetupRound88();
             SetupRound89();
+            SetupRound90();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -1576,7 +1577,7 @@ namespace FireSafety.EditorTools
 
             // 情景一（电气）：第 60 轮改为两个出生点，分别对应东侧主出口 / 南侧备用出口两条路线
             var spawn0 = EnsureSpawn(g1, "Spawn01", new Vector3(2.90f, 0f, 1.10f), deviceLook);
-            var spawn1 = EnsureSpawn(g1, "Spawn02", new Vector3(-0.20f, 0f, -2.20f), deviceLook);
+            var spawn1 = EnsureSpawn(g1, "Spawn02", new Vector3(-1.50f, 0f, 0.50f), deviceLook);
             var spawn2 = spawn1;   // 兼容旧引用，情景一最终只挂两个出生点
 
             // 情景二（纸张 / 档案）：第 60 轮把火焰西移贴近西墙（往外放），出生点与火焰拉开距离，
@@ -7064,6 +7065,64 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log("[Setup] ✔ 第 89 轮：总闸迁到电气柜后方隔墙另一侧并穿墙走线；茶水间电器/休息分区，过道残留台灯清除，电器侧补饮水机。");
+        }
+
+        // 第 90 轮：电气情景出生点避开家具包围盒；清理茶水电器台面叠放的水杯副本；饮水机居中落位。
+        static void SetupRound90()
+        {
+            var cabinet = GameObject.Find("DeviceCabinet");
+            Vector3 cabPos = cabinet != null ? cabinet.transform.position : new Vector3(-2.40f, 0.53f, 2.90f);
+            var look = new Vector3(cabPos.x, 1.0f, cabPos.z);
+
+            // ① 电气情景出生点：Spawn02 原点位压在低桌 Shelf 上，移到主办公区净空地；朝向配电柜。
+            var g1 = GameObject.Find("SpawnGroup01");
+            if (g1 != null)
+            {
+                var sp02 = g1.transform.Find("Spawn02");
+                if (sp02 != null)
+                {
+                    var p = new Vector3(-1.50f, 0f, 0.50f);
+                    sp02.position = p;
+                    Vector3 dir = look - p; dir.y = 0f;
+                    sp02.rotation = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir) : Quaternion.identity;
+                }
+                var sp01 = g1.transform.Find("Spawn01");
+                if (sp01 != null)
+                {
+                    Vector3 d1 = look - sp01.position; d1.y = 0f;
+                    sp01.rotation = d1.sqrMagnitude > 0.001f ? Quaternion.LookRotation(d1) : Quaternion.identity;
+                }
+                // 清理旧场景遗留、未挂入情景出生点数组的孤儿 Spawn03。
+                var orphan = g1.transform.Find("Spawn03");
+                if (orphan != null)
+                {
+                    Debug.Log("[Setup] R90 移除电气情景孤儿出生点 Spawn03");
+                    UnityEngine.Object.DestroyImmediate(orphan.gameObject, true);
+                }
+            }
+
+            // ② 茶水间电器台面：清除随台面复制过来、与饮水机/微波炉叠放的水杯副本（z>4 茶水间翼）。
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                string n = tr.name;
+                if (!n.StartsWith("coffee_cup")) continue;
+                if (!n.EndsWith("_Copy")) continue;
+                if (tr.position.z <= 4.0f) continue;
+                Debug.Log($"[Setup] R90 移除茶水电器台面叠放水杯副本 {n} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+            }
+
+            // ③ 饮水机在台面 B（z=7.20）居中落位，避开台面门体与电器边界。
+            var disp = FindTransformExact("R89WaterDispenser");
+            if (disp != null)
+            {
+                disp.position = new Vector3(6.45f, 0.95f, 7.20f);
+                disp.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            }
+
+            Debug.Log("[Setup] ✔ 第 90 轮：电气出生点避开家具包围盒并朝向配电柜；清理茶水电器台面叠放水杯副本；饮水机居中落位。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,
