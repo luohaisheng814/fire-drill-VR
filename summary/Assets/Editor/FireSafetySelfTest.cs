@@ -125,6 +125,8 @@ namespace FireSafety.EditorTools
             TestRound84Changes();
             Debug.Log("[TEST] 第85轮 悬浮杯清除 / 北门冗余门框停用 / 东门墙色统一 / 电闸迁入茶水间");
             TestRound85Changes();
+            Debug.Log("[TEST] 第86轮 双出口广场等大 / 开始界面字号放大 / 结束页双选择三语");
+            TestRound86Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5339,6 +5341,48 @@ namespace FireSafety.EditorTools
                 }
             }
             Check("第85轮：东门旁相邻墙面统一为同一墙材", wallsMatched, wallBad);
+        }
+
+        /// <summary>第86轮：两个安全出口背后的室外空地等大；双出口保留；开始/结束界面组件就位。</summary>
+        static void TestRound86Changes()
+        {
+            Transform FindRoot(string name)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.parent == null && tr.name == name) return tr;
+                }
+                return null;
+            }
+
+            Transform FindChild(Transform root, string name)
+            {
+                if (root == null) return null;
+                return root.Find(name);
+            }
+
+            var plazaA = FindRoot("OutdoorPlaza");
+            var plazaB = FindRoot("OutdoorPlazaB");
+            var ga = FindChild(plazaA, "PlazaGround");
+            var gb = FindChild(plazaB, "PlazaBGround");
+            bool groundsFound = ga != null && gb != null;
+            float aw = ga != null ? ga.localScale.x : 0f, ad = ga != null ? ga.localScale.z : 0f;
+            float bw = gb != null ? gb.localScale.x : 0f, bd = gb != null ? gb.localScale.z : 0f;
+            bool equal = groundsFound
+                && Mathf.Abs(aw - bw) <= 0.02f && Mathf.Abs(ad - bd) <= 0.02f;
+            Check("第86轮：两个安全出口背后的室外空地大小一致", equal,
+                groundsFound ? $"A=({aw:0.00}×{ad:0.00}) B=({bw:0.00}×{bd:0.00})" : "广场地面缺失");
+
+            bool doorA = FindRoot("ExitDoor") != null;
+            bool doorB = FindRoot("ExitDoorB") != null;
+            Check("第86轮：两个安全出口门体均保留", doorA && doorB,
+                $"ExitDoor={doorA} ExitDoorB={doorB}");
+
+            var start = UnityEngine.Object.FindFirstObjectByType<StartScreen>(FindObjectsInactive.Include);
+            var ending = UnityEngine.Object.FindFirstObjectByType<EndingScreen>(FindObjectsInactive.Include);
+            Check("第86轮：开始界面 / 结束页组件就位", start != null && ending != null,
+                $"StartScreen={start != null} EndingScreen={ending != null}");
         }
 
         static Bounds Round84Bounds85(Transform tr)

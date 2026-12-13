@@ -185,7 +185,7 @@ namespace FireSafety
             _canvas.renderMode = RenderMode.WorldSpace;
             _canvas.sortingOrder = 300;
             var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(1000, 760);
+            rt.sizeDelta = new Vector2(1000, 960);
             rt.localScale = Vector3.one * canvasScale;
             go.transform.position = worldPosition;
             go.AddComponent<CanvasScaler>();
@@ -209,7 +209,7 @@ namespace FireSafety
             layout.childForceExpandHeight = false;
 
             _panelRect = panel.GetComponent<RectTransform>();
-            _panelRect.sizeDelta = new Vector2(940, 880);
+            _panelRect.sizeDelta = new Vector2(940, 1000);
             _panelRect.anchorMin = _panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             _panelRect.pivot = new Vector2(0.5f, 0.5f);
             _panelRect.anchoredPosition = Vector2.zero;
@@ -223,7 +223,7 @@ namespace FireSafety
             // 玩法说明文本框（可在 Inspector 的 Instructions 里修改）
             // 面板总高 880：标题 110 + 说明 320 + 开始 100 + 情景行 54 + 演练 62 + 教学 62 + 间距 60 + 内边距 56
             _instText = MakeText(panel.transform, DrillLocale.T(instructions, instructionsEnglish),
-                20, Color.white, 320f);
+                28, Color.white, 360f);
             _instText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _instText.verticalOverflow = VerticalWrapMode.Truncate;
             _instText.lineSpacing = 1.15f;
@@ -231,10 +231,10 @@ namespace FireSafety
 
             // 开始按钮：第 37 轮在按钮文案后标注默认情景；字号略降以容纳更长的中文/英文
             _startButton = MakeButton(panel.transform,
-                DrillLocale.T(buttonLabel + "（默认：电器起火）", buttonLabelEnglish + " (Default: Electrical Fire)"), 34,
+                DrillLocale.T(buttonLabel + "（默认：电器起火）", buttonLabelEnglish + " (Default: Electrical Fire)"), 38,
                 new Color(0.12f, 0.55f, 0.30f, 1f), 100f);
             _startLabel = _startButton.GetComponentInChildren<Text>();
-            if (_startLabel != null) _startLabel.fontSize = 34;
+            if (_startLabel != null) _startLabel.fontSize = 38;
             _startButton.onClick.AddListener(StartGame);
 
             // 三套起火情景的快选行：随机 / 电气 / 纸张 / 茶水间
@@ -246,27 +246,27 @@ namespace FireSafety
                 var case1Btn = MakeButton(panel.transform,
                     DrillLocale.T("情形 1 · 火势初起（烟雾蔓延）",
                                   "Case 1 · Incipient fire (smoke spreading)",
-                                  "상황 1 · 초기 화재 (연기 확산)"), 28,
+                                  "상황 1 · 초기 화재 (연기 확산)"), 32,
                     new Color(0.72f, 0.38f, 0.10f, 1f), 60f);
                 case1Btn.onClick.AddListener(() => OpenOperationCase(0));
 
                 var case2Btn = MakeButton(panel.transform,
                     DrillLocale.T("情形 2 · 火势已发展（无法灭火）",
                                   "Case 2 · Developed fire (cannot extinguish)",
-                                  "상황 2 · 화재 확대 (소화 불가)"), 28,
+                                  "상황 2 · 화재 확대 (소화 불가)"), 32,
                     new Color(0.60f, 0.18f, 0.14f, 1f), 60f);
                 case2Btn.onClick.AddListener(() => OpenOperationCase(1));
 
                 _tutorialTypeText = MakeText(panel.transform,
                     DrillLocale.T("情形 1：员工报警后撤离 / 负责人灭火后撤离 · 情形 2：两种身份都只报警并撤离",
                                   "Case 1: employee alarms then evacuates / lead extinguishes then evacuates · Case 2: both alarm and evacuate",
-                                  "상황 1: 일반 직원은 경보 후 대피 / 담당자는 소화 후 대피 · 상황 2: 두 역할 모두 경보 후 대피"), 19,
+                                  "상황 1: 일반 직원은 경보 후 대피 / 담당자는 소화 후 대피 · 상황 2: 두 역할 모두 경보 후 대피"), 24,
                     new Color(0.76f, 0.86f, 1f), 34f);
             }
 
             // 引导页入口（온보딩）：分页教学
             var onboardBtn = MakeButton(panel.transform,
-                DrillLocale.T(onboardingLabel, onboardingLabelEnglish), 30,
+                DrillLocale.T(onboardingLabel, onboardingLabelEnglish), 34,
                 new Color(0.2f, 0.34f, 0.62f, 1f), 62f);
             onboardBtn.onClick.AddListener(OpenOnboarding);
 
@@ -341,7 +341,7 @@ namespace FireSafety
                     label = "情景" + (i + 1) + " · " + dr.scenarios[i].shortName;
                 int idx = i;
                 string labelEn = "Scenario " + (i + 1) + " · " + namesEn[i];
-                var b = MakeButton(row.transform, DrillLocale.T(label, labelEn), 24, colors[i], 54f);
+                var b = MakeButton(row.transform, DrillLocale.T(label, labelEn), 28, colors[i], 54f);
                 var le = b.GetComponent<LayoutElement>();
                 if (le != null) { le.flexibleWidth = 1f; le.minWidth = 120f; }
                 b.onClick.AddListener(() => StartScenario(idx));

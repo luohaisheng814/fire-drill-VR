@@ -4791,8 +4791,8 @@ namespace FireSafety.EditorTools
             root.transform.rotation = Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            // 第 64 轮：北侧备用出口广场（原南广场迁到北侧新区）。x 0.40~6.80（宽 6.4），z 9.60~13.60（深 4.0）。
-            const float cx = 3.60f, cz = 11.60f, w = 6.40f, d = 4.00f;
+            // 第 86 轮：北备用出口广场与东侧广场等大（宽 6.50 × 深 8.00），南缘接北门 z=9.60，中心 cz=13.60，北缘 z=17.60。
+            const float cx = 3.60f, cz = 13.60f, w = 6.50f, d = 8.00f;
             var groundMat = EnsureSetupMaterial("Assets/Materials/PlazaGroundMat.mat",
                 new Color(0.46f, 0.47f, 0.45f), 0.06f);
             var lowWallMat = EnsureSetupMaterial("Assets/Materials/PlazaFenceMat.mat",
@@ -4834,7 +4834,7 @@ namespace FireSafety.EditorTools
             for (int i = 0; i < 2; i++)
             {
                 float lx = i == 0 ? 2.00f : 5.40f;
-                float lz = i == 0 ? 10.20f : 12.90f;
+                float lz = i == 0 ? 10.40f : 16.80f;
                 Boxing(root.transform, "PlazaBLampPost_" + (i + 1), new Vector3(lx, 1.60f, lz), new Vector3(0.12f, 3.20f, 0.12f), lowWallMat, false);
                 Boxing(root.transform, "PlazaBLampHead_" + (i + 1), new Vector3(lx, 3.28f, lz), new Vector3(0.34f, 0.20f, 0.34f), yellowMat, false);
                 var lightGo = root.transform.Find("PlazaBLamp_" + (i + 1));
@@ -4854,7 +4854,7 @@ namespace FireSafety.EditorTools
             }
 
             Boxing(root.transform, "PlazaBPlanter_1", new Vector3(1.50f, 0.28f, 10.30f), new Vector3(0.90f, 0.55f, 0.55f), lowWallMat, true);
-            Boxing(root.transform, "PlazaBPlanter_2", new Vector3(5.70f, 0.28f, 13.00f), new Vector3(0.90f, 0.55f, 0.55f), lowWallMat, true);
+            Boxing(root.transform, "PlazaBPlanter_2", new Vector3(5.70f, 0.28f, 16.60f), new Vector3(0.90f, 0.55f, 0.55f), lowWallMat, true);
         }
 
         // 第 64 轮：向北扩区。原房间 z∈[-8.0,4.0]，新区 z∈[4.0,9.6]：

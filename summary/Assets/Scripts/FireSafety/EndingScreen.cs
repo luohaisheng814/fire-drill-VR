@@ -208,35 +208,47 @@ namespace FireSafety
                 fireTotal++;
                 if (f.IsExtinguished) fireDone++;
             }
-            string fireLine = "火源处理：" + fireDone + " / " + fireTotal + " 处已扑灭";
+            string fireLine = DrillLocale.T("火源处理：", "Fire sources: ", "화재원: ")
+                + fireDone + " / " + fireTotal;
 
             var mgr = FireDrillManager.Instance;
-            string stepLine = "完成步骤：" + (mgr != null
-                ? FireDrillManager.StepNames[(int)mgr.CurrentStep]
-                : "未知");
+            string stepLine = DrillLocale.T("完成步骤：", "Step: ", "진행 단계: ")
+                + (mgr != null
+                    ? FireDrillManager.StepNames[(int)mgr.CurrentStep]
+                    : DrillLocale.T("未知", "Unknown", "알 수 없음"));
 
             var vitals = PlayerVitals.Instance != null
                 ? PlayerVitals.Instance
                 : FindObjectOfType<PlayerVitals>();
             string vitalLine = vitals != null
-                ? "生命值：" + vitals.currentHp + " / " + vitals.maxHp
-                  + (vitals.IsDead ? "（耗尽）" : "")
-                : "生命值：未接入";
+                ? DrillLocale.T("生命值：", "HP: ", "체력: ") + vitals.currentHp + " / " + vitals.maxHp
+                  + (vitals.IsDead ? DrillLocale.T("（耗尽）", " (exhausted)", " (소진)") : "")
+                : DrillLocale.T("生命值：未接入", "HP: not connected", "체력: 미연결");
 
             string head = success
-                ? "你已完成全流程：灭火 → 蹲姿穿过烟雾撤离大厅 → 处理大厅复燃 → 走进安全出口。"
+                ? DrillLocale.T("你已完成全流程：灭火 → 蹲姿穿过烟雾撤离大厅 → 处理大厅复燃 → 走进安全出口。",
+                    "You completed the full flow: extinguish → crawl through smoke → handle re-ignition → reach the exit.",
+                    "전 과정을 완료했습니다: 소화 → 연기 속 저자세 대피 → 재발화 처리 → 비상구 도착.")
                 : (string.IsNullOrEmpty(failureReason)
-                    ? "倒计时已耗尽，演练未完成。可重新演练再试一次。"
-                    : failureReason + "，演练未完成。可重新演练再试一次。");
+                    ? DrillLocale.T("倒计时已耗尽，演练未完成。可重新演练再试一次。",
+                        "Time ran out; the drill is incomplete. You can retry.",
+                        "제한 시간이 종료되었습니다. 재훈련해 보세요.")
+                    : failureReason + DrillLocale.T("，演练未完成。可重新演练再试一次。",
+                        ", drill incomplete. You can retry.", ", 드릴 미완료. 재훈련해 보세요."));
 
             return head + "\n\n" +
-                   "总用时 " + Format(used) + " · 剩余 " + Format(remain) + "\n" +
+                   DrillLocale.T("总用时", "Total time", "총 사용 시간") + " " + Format(used) + " · "
+                   + DrillLocale.T("剩余", "Remaining", "남은 시간") + " " + Format(remain) + "\n" +
                    fireLine + "\n" +
                    vitalLine + "\n" +
                    stepLine + "\n\n" +
                    (success
-                       ? "如需再练，点「重新演练」；点「关闭」可留在场景内自由观察。"
-                       : "失败不影响已获得的经验，点「重新演练」重新开始。");
+                       ? DrillLocale.T("如需再练，点「重新演练」；点「留在集合点」可留在场景内自由观察。",
+                           "To retry, press \"Restart drill\"; press \"Stay at assembly point\" to keep observing.",
+                           "재훈련하려면 \"재훈련\"을 누르고, \"집결지에 머무르기\"를 누르면 현장에서 관찰할 수 있습니다.")
+                       : DrillLocale.T("失败不影响已获得的经验，点「重新演练」重新开始。",
+                           "Failure does not affect your progress; press \"Restart drill\" to start again.",
+                           "실패는 경험에 영향을 주지 않습니다. \"재훈련\"을 눌러 다시 시작하세요."));
         }
 
         private static string Format(float seconds)
@@ -299,13 +311,20 @@ namespace FireSafety
             var le = row.AddComponent<LayoutElement>();
             le.preferredHeight = 92f;
 
-            var restart = MakeButton(row.transform, buttonRestart, 34, new Color(0.12f, 0.55f, 0.30f, 1f), 86f);
+            var restart = MakeButton(row.transform,
+                DrillLocale.T("重新演练", "Restart drill", "재훈련"), 34,
+                new Color(0.12f, 0.55f, 0.30f, 1f), 86f);
             _restartLabel = restart.GetComponentInChildren<Text>();
             restart.onClick.AddListener(Restart);
-            var close = MakeButton(row.transform, buttonClose, 34, new Color(0.28f, 0.32f, 0.4f, 1f), 86f);
+            var close = MakeButton(row.transform,
+                DrillLocale.T("留在集合点", "Stay at assembly point", "집결지에 머무르기"), 34,
+                new Color(0.28f, 0.32f, 0.4f, 1f), 86f);
             close.onClick.AddListener(Minimize);
 
-            MakeText(panel.transform, "手柄射线扣 Trigger 点按，桌面可用鼠标点击", 22,
+            MakeText(panel.transform,
+                DrillLocale.T("手柄射线扣 Trigger 点按，桌面可用鼠标点击",
+                              "Point with controller and press Trigger, or click with mouse on desktop",
+                              "컨트롤러로 조준 후 Trigger 를 누르거나 데스크톱에서 마우스 클릭"), 22,
                 new Color(0.72f, 0.72f, 0.72f), 38f);
 
             BuildDock();
@@ -342,7 +361,7 @@ namespace FireSafety
             var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             labelGo.transform.SetParent(b.transform, false);
             _dockLabel = labelGo.GetComponent<Text>();
-            _dockLabel.text = DrillLocale.T("重新演练\n选择情景", "RESTART\nChoose scenario");
+            _dockLabel.text = DrillLocale.T("重新演练\n选择情景", "RESTART\nChoose scenario", "재훈련\n상황 선택");
             _dockLabel.fontSize = 25;
             _dockLabel.color = Color.white;
             _dockLabel.font = UIFont.Resolve();
