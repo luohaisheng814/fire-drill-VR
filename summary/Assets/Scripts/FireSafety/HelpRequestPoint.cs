@@ -103,7 +103,8 @@ namespace FireSafety
             if (plate != null) _plateRenderer = plate.GetComponent<Renderer>();
             PaintPlate(Triggered ? pressedColor : idleColor);
             if (wallText != null && string.IsNullOrEmpty(wallText.text))
-                wallText.text = "通道受阻 · 请求支援\n注视此牌 1 秒";
+                wallText.text = DrillLocale.T("通道受阻 · 请求支援\n注视此牌 1 秒", "ROUTE BLOCKED\nLOOK HERE TO REQUEST HELP",
+                    "통로 막힘 · 도움 요청\n이 표지를 1초간 보세요");
         }
 
         void Update()

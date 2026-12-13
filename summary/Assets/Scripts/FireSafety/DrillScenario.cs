@@ -83,6 +83,8 @@ namespace FireSafety
         public FireScenario[] scenarios = new FireScenario[0];
         [Tooltip("开始演练时是否随机挑一套情景（关闭则用第 1 套，自检用）")]
         public bool randomScenario = true;
+        [Tooltip("第 87 轮：负责人开局随机判定火势初起 / 已发展（初起可灭火后撤离，已发展直接撤离；自检可关）")]
+        public bool randomLeadFireSize = true;
 
         public int ScenarioCount => scenarios != null ? scenarios.Length : 0;
         public int CurrentScenarioIndex { get; private set; } = -1;
@@ -399,6 +401,13 @@ namespace FireSafety
             //   情形 2（火势已发展）→ 任何身份都不能灭主火，只能报警撤离。
             var flow = DrillFlowDirector.Instance;
             bool roleCanAttack = flow != null && flow.RoleAllowsAttack;
+            // 第 87 轮：负责人开局随机火势——初起可灭火后撤离，已发展直接撤离；普通员工始终只报警撤离。
+            // 独立情形（standalone）沿用开始界面按钮选定的初起 / 已发展，不在此随机。
+            if (roleCanAttack && randomLeadFireSize && !standalone)
+            {
+                operationCase = Random.value < 0.5f
+                    ? OperationCase.Incipient : OperationCase.Developed;
+            }
             Stage1AttackForbidden = operationCase == OperationCase.Developed || !roleCanAttack;
             if (stageTwo != null) stageTwo.exitFirePresent = false;
             // 第 48 轮：出口门是否解锁只由第 2 阶段火情决定；关闭旧流程的「一疏散/一灭火就开门」，
@@ -439,6 +448,10 @@ namespace FireSafety
             // 火源本身要等纸张桌面火灭、进入第 2 阶段才点燃，避免开局同时出现两团主火。
             if (paperRoute == null) paperRoute = FindObjectOfType<PaperRouteScenario>(true);
             if (paperRoute != null) paperRoute.PrepareForFormalRun();
+
+            // 第 87 轮：本次运行随机指定一个主撤离出口，另一侧锁闭并由封堵闸起火/烟雾阻断。
+            var hub = FindObjectOfType<ExitHub>(true);
+            if (hub != null) hub.AssignRandomActiveExit();
 
             // 从操作演练切过来时，玩家手上可能还举着 Extinguisher01：先放下并归位，
             // 否则它会被一起传送到出生点，正对镜头挡住设备火与烟雾（玩家视角实测）。

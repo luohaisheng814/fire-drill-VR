@@ -351,7 +351,7 @@ namespace FireSafety
                     _evacuated = true;
                     if (unlockOnEvacuate)
                     {
-                        if (hub != null) hub.UnlockAll();
+                        if (hub != null) hub.UnlockActiveOnly();
                         else if (exitDoor != null && !exitDoor.IsUnlocked) exitDoor.Unlock();
                     }
                 }
@@ -520,7 +520,7 @@ namespace FireSafety
             if (!string.IsNullOrEmpty(reason)) Log("⑥ " + reason);
             if (unlockOnEvacuate)
             {
-                if (hub != null) hub.UnlockAll();
+                if (hub != null) hub.UnlockActiveOnly();
                 else if (exitDoor != null && !exitDoor.IsUnlocked) exitDoor.Unlock();
             }
             if (!_evacuateToast || danger)

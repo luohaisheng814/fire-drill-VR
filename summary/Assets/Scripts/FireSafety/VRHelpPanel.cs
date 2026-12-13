@@ -147,7 +147,7 @@ namespace FireSafety
                 ? RuntimeDeviceMode.ControlLabel(RuntimeDeviceMode.Instance.controlMode)
                 : (VRDrillInput.DrillInputActive ? "手柄摇杆 / Grip+Trigger" : "键盘鼠标");
 
-            _title.text = "操作帮助 · " + kind;
+            _title.text = DrillLocale.T("操作帮助 · ", "Help · ", "도움말 · ") + kind;
 
             var snap = VRInputSource.Read(false);
             string guide = RuntimeDeviceMode.HasInstance ? RuntimeDeviceMode.Instance.Guidance : "";

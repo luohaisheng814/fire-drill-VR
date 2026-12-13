@@ -853,7 +853,10 @@ namespace FireSafety
             _index = index;
             _answered = false;
             _timeLeft = Mathf.Max(1f, timePerQuestion);
-            _progressText.text = "第 " + (index + 1) + " / " + questions.Count + " 题";
+            _progressText.text = DrillLocale.T(
+                "第 " + (index + 1) + " / " + questions.Count + " 题",
+                "Question " + (index + 1) + " / " + questions.Count,
+                "문제 " + (index + 1) + " / " + questions.Count);
             _questionText.text = q.question;
             _questionText.color = Color.white;
             _feedbackText.text = "";
@@ -872,7 +875,10 @@ namespace FireSafety
         void RefreshTimer()
         {
             if (_timerText != null)
-                _timerText.text = "剩余 " + Mathf.CeilToInt(Mathf.Max(0f, _timeLeft)) + " 秒";
+                _timerText.text = DrillLocale.T(
+                    "剩余 " + Mathf.CeilToInt(Mathf.Max(0f, _timeLeft)) + " 秒",
+                    Mathf.CeilToInt(Mathf.Max(0f, _timeLeft)) + " s left",
+                    "남은 시간 " + Mathf.CeilToInt(Mathf.Max(0f, _timeLeft)) + "초");
 
             if (_timerFill != null)
             {
@@ -901,7 +907,8 @@ namespace FireSafety
                 CorrectCount++;
                 onCorrectChanged?.Invoke(CorrectCount);
                 _optionButtons[optionIndex].image.color = new Color(0.15f, 0.65f, 0.30f, 1f);
-                _feedbackText.text = "回答正确！" + (string.IsNullOrEmpty(q.explanation) ? "" : q.explanation);
+                _feedbackText.text = DrillLocale.T("回答正确！", "Correct!", "정답입니다!")
+                    + (string.IsNullOrEmpty(q.explanation) ? "" : q.explanation);
                 _feedbackText.color = Color.green;
                 Play("Sounds/SFX/quiz_correct");
             }
@@ -910,12 +917,13 @@ namespace FireSafety
                 _optionButtons[optionIndex].image.color = new Color(0.75f, 0.2f, 0.2f, 1f);
                 if (q.correctIndex >= 0 && q.correctIndex < _optionButtons.Count)
                     _optionButtons[q.correctIndex].image.color = new Color(0.15f, 0.65f, 0.30f, 1f);
-                _feedbackText.text = "回答错误。" + (teachOnWrong && !string.IsNullOrEmpty(q.explanation) ? q.explanation : "");
+                _feedbackText.text = DrillLocale.T("回答错误。", "Wrong.", "오답입니다.")
+                    + (teachOnWrong && !string.IsNullOrEmpty(q.explanation) ? q.explanation : "");
                 _feedbackText.color = teachOnWrong ? new Color(1f, 0.8f, 0.4f) : Color.red;
                 Play("Sounds/SFX/quiz_wrong");
             }
 
-            if (_timerText != null) _timerText.text = "已作答";
+            if (_timerText != null) _timerText.text = DrillLocale.T("已作答", "Answered", "답변 완료");
             ScheduleAdvance();
         }
 
@@ -929,11 +937,11 @@ namespace FireSafety
             if (q != null && q.correctIndex >= 0 && q.correctIndex < _optionButtons.Count)
                 _optionButtons[q.correctIndex].image.color = new Color(0.15f, 0.65f, 0.30f, 1f);
 
-            _feedbackText.text = "超时！本题计为答错。" +
-                (q != null && !string.IsNullOrEmpty(q.explanation) ? q.explanation : "");
+            _feedbackText.text = DrillLocale.T("超时！本题计为答错。", "Time out — counted as wrong.", "시간 초과 — 오답 처리됩니다.")
+                + (q != null && !string.IsNullOrEmpty(q.explanation) ? q.explanation : "");
             _feedbackText.color = new Color(1f, 0.55f, 0.35f);
             Play("Sounds/SFX/quiz_wrong");
-            if (_timerText != null) _timerText.text = "已作答";
+            if (_timerText != null) _timerText.text = DrillLocale.T("已作答", "Answered", "답변 완료");
             ScheduleAdvance();
         }
 
@@ -949,11 +957,19 @@ namespace FireSafety
             Passed = pass;
             Failed = !pass;
 
-            _progressText.text = "答题结束";
+            _progressText.text = DrillLocale.T("答题结束", "Quiz finished", "퀴즈 종료");
             _questionText.text = pass
-                ? "通过！答对 " + CorrectCount + " / " + total + " 题，已达到 " + Mathf.RoundToInt(passRatio * 100f) + "% 的要求。"
-                : "未通过：答对 " + CorrectCount + " / " + total + " 题，需要至少 " + PassCorrectCount +
-                  " 题（" + Mathf.RoundToInt(passRatio * 100f) + "%）。右键单击灭火器可重新答题。";
+                ? DrillLocale.T(
+                    "通过！答对 " + CorrectCount + " / " + total + " 题，已达到 " + Mathf.RoundToInt(passRatio * 100f) + "% 的要求。",
+                    "Passed: " + CorrectCount + " / " + total + " correct — reached " + Mathf.RoundToInt(passRatio * 100f) + "%.",
+                    "통과: " + CorrectCount + " / " + total + " 정답 — 기준 " + Mathf.RoundToInt(passRatio * 100f) + "% 도달.")
+                : DrillLocale.T(
+                    "未通过：答对 " + CorrectCount + " / " + total + " 题，需要至少 " + PassCorrectCount +
+                      " 题（" + Mathf.RoundToInt(passRatio * 100f) + "%）。右键单击灭火器可重新答题。",
+                    "Failed: " + CorrectCount + " / " + total + " correct; need at least " + PassCorrectCount +
+                      " (" + Mathf.RoundToInt(passRatio * 100f) + "%). Right-click the extinguisher to retry.",
+                    "미통과: " + CorrectCount + " / " + total + " 정답; 최소 " + PassCorrectCount +
+                      "문제(" + Mathf.RoundToInt(passRatio * 100f) + "%) 필요. 소화기를 우클릭해 재응시하세요.");
             _questionText.color = pass ? new Color(0.5f, 0.95f, 0.55f) : new Color(1f, 0.45f, 0.45f);
             _feedbackText.text = "";
             for (int i = 0; i < _optionButtons.Count; i++) _optionButtons[i].gameObject.SetActive(false);
@@ -970,7 +986,7 @@ namespace FireSafety
             }
 
             // 结果页不再显示「剩余 10 秒」，避免和“答题结束”自相矛盾
-            if (_timerText != null) _timerText.text = "本轮结束";
+            if (_timerText != null) _timerText.text = DrillLocale.T("本轮结束", "Round finished", "라운드 종료");
             if (_timerFill != null) _timerFill.fillAmount = 0f;
 
             // 结果停留一会儿再自动收起（AdvanceTime 里推进，便于自检）

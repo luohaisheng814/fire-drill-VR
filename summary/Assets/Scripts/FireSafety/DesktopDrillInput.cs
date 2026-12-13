@@ -921,7 +921,7 @@ namespace FireSafety
             lt.font = UIFont.Resolve();
             if (lt.font != null) lt.material = lt.font.material;
             lt.fontSize = 21;
-            lt.text = "重试 XR（F6）";
+            lt.text = DrillLocale.T("重试 XR（F6）", "Retry XR (F6)", "XR 재시도 (F6)");
             lt.color = Color.white;
             lt.alignment = TextAnchor.MiddleCenter;
             lt.raycastTarget = false;

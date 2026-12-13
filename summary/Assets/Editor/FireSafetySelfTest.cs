@@ -127,6 +127,8 @@ namespace FireSafety.EditorTools
             TestRound85Changes();
             Debug.Log("[TEST] 第86轮 双出口广场等大 / 开始界面字号放大 / 结束页双选择三语");
             TestRound86Changes();
+            Debug.Log("[TEST] 第87轮 责任人随机火势 / 双出口随机分配与封堵 / 情景知识点三语");
+            TestRound87Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5383,6 +5385,46 @@ namespace FireSafety.EditorTools
             var ending = UnityEngine.Object.FindFirstObjectByType<EndingScreen>(FindObjectsInactive.Include);
             Check("第86轮：开始界面 / 结束页组件就位", start != null && ending != null,
                 $"StartScreen={start != null} EndingScreen={ending != null}");
+        }
+
+        static void TestRound87Changes()
+        {
+            var hub = UnityEngine.Object.FindFirstObjectByType<ExitHub>(FindObjectsInactive.Include);
+            Check("第87轮：ExitHub 就位", hub != null);
+            if (hub == null) return;
+
+            var exits = hub.AllExits;
+            Check("第87轮：双出口齐全", exits.Count == 2, $"count={exits.Count}");
+
+            hub.AssignRandomActiveExit();
+            Check("第87轮：随机分配主撤离出口", hub.ActiveExit != null);
+            int unlocked = 0, blocked = 0;
+            foreach (var d in exits)
+            {
+                if (d == null) continue;
+                if (d.IsUnlocked) unlocked++;
+                var g = d.GetComponent<ExitGate>();
+                if (g != null && g.IsBlocked) blocked++;
+            }
+            Check("第87轮：仅主出口解锁、其余出口封堵", unlocked == 1 && blocked == exits.Count - 1,
+                $"unlocked={unlocked} blocked={blocked}");
+            hub.ResetGates();
+
+            var scenario = UnityEngine.Object.FindFirstObjectByType<DrillScenario>(FindObjectsInactive.Include);
+            Check("第87轮：责任人随机火势开关就位（默认开启）",
+                scenario != null && scenario.randomLeadFireSize, $"scenario={scenario != null}");
+
+            var boards = UnityEngine.Object.FindFirstObjectByType<ScenarioKnowledgeBoards>(FindObjectsInactive.Include);
+            bool boardsOk = boards != null && boards.BoardCount >= 3;
+            if (boardsOk)
+            {
+                foreach (var b in boards.boards)
+                {
+                    boardsOk &= !string.IsNullOrEmpty(b.titleCn) && !string.IsNullOrEmpty(b.titleEn) && !string.IsNullOrEmpty(b.titleKo)
+                             && b.linesCn.Length > 0 && b.linesEn.Length > 0 && b.linesKo.Length > 0;
+                }
+            }
+            Check("第87轮：三情景专属知识点三语齐全", boardsOk, $"boards={(boards != null ? boards.BoardCount : -1)}");
         }
 
         static Bounds Round84Bounds85(Transform tr)

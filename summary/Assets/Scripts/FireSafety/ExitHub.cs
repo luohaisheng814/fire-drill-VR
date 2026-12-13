@@ -30,6 +30,9 @@ namespace FireSafety
 
         bool _enteredAny;
 
+        /// <summary>第 87 轮：本次演练随机分配的主撤离出口；其余出口由封堵闸起火/锁闭阻断。</summary>
+        public ExitDoor ActiveExit { get; private set; }
+
         public bool PlayerEnteredAny => _enteredAny;
         public IReadOnlyList<ExitDoor> AllExits
         {
@@ -66,18 +69,72 @@ namespace FireSafety
 
         public bool AnyUnlocked => (exitA != null && exitA.IsUnlocked) || (exitB != null && exitB.IsUnlocked);
 
-        /// <summary>离玩家最近的出口（未配置时回退场景第一个 ExitDoor）。</summary>
+        /// <summary>
+        /// 第 87 轮：本次运行随机指定一个主撤离出口。该出口解锁并解除封堵；
+        /// 其余出口锁闭并由 ExitGate 起火 + 烟雾 + 实体阻挡阻断（另一侧不可通行）。
+        /// 路线层 PaperRouteScenario 的 ApplyExitGateForTarget 会在有目标路线时再覆盖一次。
+        /// </summary>
+        public void AssignRandomActiveExit()
+        {
+            var list = AllExits;
+            if (list.Count == 0) return;
+            ActiveExit = list[Random.Range(0, list.Count)];
+            foreach (var d in list)
+            {
+                if (d == null) continue;
+                var gate = d.GetComponent<ExitGate>();
+                if (d == ActiveExit)
+                {
+                    d.UnlockSilently();
+                    if (gate != null) gate.SetBlocked(false);
+                }
+                else
+                {
+                    d.Lock();
+                    if (gate != null) gate.SetBlocked(true);
+                }
+            }
+        }
+
+        /// <summary>只解锁本次分配的主出口；未分配出口时回退解锁全部（兼容旧流程）。</summary>
+        public void UnlockActiveOnly()
+        {
+            if (ActiveExit != null)
+            {
+                ActiveExit.UnlockSilently();
+                return;
+            }
+            UnlockAll();
+        }
+
+        /// <summary>自检 / 探针复位：清掉随机出口分配，解除全部封堵。</summary>
+        public void ResetGates()
+        {
+            ActiveExit = null;
+            foreach (var d in AllExits)
+            {
+                if (d == null) continue;
+                var gate = d.GetComponent<ExitGate>();
+                if (gate != null) gate.SetBlocked(false);
+            }
+        }
+
+        /// <summary>离玩家最近的出口（优先已解锁 / 未封堵的出口；未配置时回退场景第一个 ExitDoor）。</summary>
         public ExitDoor NearestExit(Vector3 p)
         {
             ExitDoor best = null;
             float bestD = float.MaxValue;
+            ExitDoor fallback = null;
+            float fallbackD = float.MaxValue;
             foreach (var d in AllExits)
             {
                 if (d == null) continue;
                 float dd = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(d.transform.position.x, d.transform.position.z));
+                if (dd < fallbackD) { fallbackD = dd; fallback = d; }
+                if (!d.IsUnlocked) continue;
                 if (dd < bestD) { bestD = dd; best = d; }
             }
-            return best ?? (ExitDoor.All.Count > 0 ? ExitDoor.All[0] : null);
+            return best ?? fallback ?? (ExitDoor.All.Count > 0 ? ExitDoor.All[0] : null);
         }
 
         /// <summary>玩家是否已在任一集合平台半径内；out 最近距离（米）。</summary>
