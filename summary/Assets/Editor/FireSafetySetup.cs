@@ -217,6 +217,7 @@ namespace FireSafety.EditorTools
             SetupRound84();
             SetupRound85();
             SetupRound88();
+            SetupRound89();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -6995,6 +6996,74 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log($"[Setup] ✔ 第 88 轮：纸张出生点外移 {moved88}/2（家具包围盒 {furniture.Count} 件）。");
+        }
+
+        // 第 89 轮：电气总闸迁到电气柜后方隔墙另一侧并穿墙走线；茶水间电器侧 / 休息侧分区、过道净空。
+        static void SetupRound89()
+        {
+            // ① 总闸：从茶水间东翼迁出，贴在电气柜后方隔墙（WingNDivider_West）的北翼面，
+            //    电缆从柜体后顶穿墙到总闸背面；箱体正面（本地 -Z）朝北翼室内。
+            var box = GameObject.Find("PowerBox");
+            var cabinet = GameObject.Find("DeviceCabinet");
+            Vector3 cabPos = cabinet != null ? cabinet.transform.position : new Vector3(-2.40f, 0.53f, 2.90f);
+            var boxPos = new Vector3(cabPos.x, 1.35f, 4.20f);
+            if (box != null)
+            {
+                box.transform.SetParent(null, true);
+                box.transform.localPosition = boxPos;
+                box.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            }
+
+            // 电缆：机柜后顶 → 穿墙隔墙（z≈4.00）→ 总闸背面（z=4.10）。
+            var cable = GameObject.Find("PowerCable");
+            if (cable == null) cable = new GameObject("PowerCable");
+            var lr = cable.GetComponent<LineRenderer>();
+            if (lr == null) lr = cable.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = 3;
+            lr.SetPosition(0, new Vector3(cabPos.x, 1.00f, cabPos.z + 0.28f));
+            lr.SetPosition(1, new Vector3(cabPos.x, 0.95f, 4.00f));
+            lr.SetPosition(2, new Vector3(cabPos.x, 1.05f, 4.10f));
+            lr.widthMultiplier = 0.035f;
+            lr.numCapVertices = 4;
+            lr.numCornerVertices = 4;
+            lr.sharedMaterial = EnsureSetupMaterial("Assets/Materials/PowerCableMat.mat",
+                new Color(0.045f, 0.045f, 0.055f), 0.15f);
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+
+            // ② 茶水间分区：清除错落在电器侧（东翼）的第二组休闲桌椅与绿植；移除中央过道残留台灯。
+            string[] pantryRemove =
+            {
+                "R71LoungeTable2", "R71LoungeChair2_1", "R71LoungeChair2_2", "R71PlantNE",
+                "WingDeskLamp_2"
+            };
+            foreach (var nm in pantryRemove)
+            {
+                var tr = FindTransformExact(nm);
+                if (tr != null)
+                {
+                    Debug.Log($"[Setup] R89 移除茶水间错位/过道残留件 {nm} @({tr.position.x:0.00},{tr.position.z:0.00})");
+                    UnityEngine.Object.DestroyImmediate(tr.gameObject, true);
+                }
+            }
+
+            // ③ 电器侧（东墙台面）补一台饮水机（咖啡机预制体充当饮水 / 冲泡设备）。
+            var dispPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/VNB - Office Set/Prefabs/Office/coffee_machine.prefab");
+            if (dispPrefab != null)
+            {
+                var oldDisp = FindTransformExact("R89WaterDispenser");
+                if (oldDisp != null) UnityEngine.Object.DestroyImmediate(oldDisp.gameObject, true);
+                var disp = UnityEngine.Object.Instantiate(dispPrefab);
+                disp.name = "R89WaterDispenser";
+                var dispRoot = GameObject.Find("FireSafety");
+                disp.transform.SetParent(dispRoot != null ? dispRoot.transform : null, false);
+                disp.transform.position = new Vector3(6.30f, 0.95f, 7.20f);
+                disp.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                disp.transform.localScale = Vector3.one;
+            }
+
+            Debug.Log("[Setup] ✔ 第 89 轮：总闸迁到电气柜后方隔墙另一侧并穿墙走线；茶水间电器/休息分区，过道残留台灯清除，电器侧补饮水机。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

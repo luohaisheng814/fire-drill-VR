@@ -131,6 +131,8 @@ namespace FireSafety.EditorTools
             TestRound87Changes();
             Debug.Log("[TEST] 第88轮 展板按情景过滤 / 帮助面板指南三语");
             TestRound88Changes();
+            Debug.Log("[TEST] 第89轮 总闸穿墙走线 / 茶水间电器-休息分区与过道净空");
+            TestRound89Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -968,10 +970,12 @@ namespace FireSafety.EditorTools
                     sc.deviceFire != null && sc.deviceFire.transform.position.y >= 1.0f);
                 Check("设备冒烟粒子：已装配", sc.deviceSmoke != null);
                 Check("第 1 阶段独立烟雾区：已装配", sc.stage1Smoke != null);
-                // 第 85 轮：电源总闸由大厅穿模位置迁入后方茶水间东翼（贴东墙、z 位于茶水间段）。
-                var psw85 = sc.powerSwitch != null ? sc.powerSwitch.transform.position : Vector3.zero;
-                Check("电源接口：位于茶水间东翼（已迁出大厅穿模位置）",
-                    sc.powerSwitch != null && psw85.x > 6.0f && psw85.z > 4.0f && psw85.z < 6.5f);
+                // 第 89 轮：电源总闸迁到电气柜后方隔墙（z≈4.00）的北翼面，与柜体 x 对齐；不再放在茶水间东翼。
+                var psw89 = sc.powerSwitch != null ? sc.powerSwitch.transform.position : Vector3.zero;
+                var cab89 = GameObject.Find("DeviceCabinet");
+                float cabX89 = cab89 != null ? cab89.transform.position.x : -2.40f;
+                Check("电源接口：贴在电气柜后方隔墙另一侧（北翼面、x 与柜体对齐）",
+                    sc.powerSwitch != null && Mathf.Abs(psw89.x - cabX89) < 0.5f && psw89.z > 4.10f && psw89.z < 4.40f);
                 Check("电源接口：初始未切断", sc.powerSwitch != null && !sc.powerSwitch.IsCut);
 
                 // ---- 火焰血量条数字 ----
@@ -5309,18 +5313,32 @@ namespace FireSafety.EditorTools
             }
             Check("第85轮：北门 R82 门框已前移脱离共面叠压", frameOffset, frameOffsetName);
 
-            // ③ 电源总闸已迁入茶水间东翼（贴东墙、z 位于茶水间段）。
-            var power85 = UnityEngine.Object.FindObjectsByType<PowerSwitch>(
+            // ③ 第 89 轮：总闸在电气柜后方隔墙另一侧，电缆穿墙到总闸。
+            var power89 = UnityEngine.Object.FindObjectsByType<PowerSwitch>(
                 FindObjectsInactive.Include, FindObjectsSortMode.None);
-            bool powerInPantry = false; string powerPos = "";
-            foreach (var ps in power85)
+            bool powerBehindDivider = false; string powerPos89 = "";
+            foreach (var ps in power89)
             {
                 if (ps == null) continue;
                 var p = ps.transform.position;
-                powerPos = $"({p.x:0.00},{p.y:0.00},{p.z:0.00})";
-                if (p.x > 6.5f && p.z > 4.5f && p.z < 6.5f) powerInPantry = true;
+                powerPos89 = $"({p.x:0.00},{p.y:0.00},{p.z:0.00})";
+                if (p.z > 4.10f && p.z < 4.40f && p.x < -1.0f) powerBehindDivider = true;
             }
-            Check("第85轮：电源总闸已迁入茶水间东翼", powerInPantry, "pos=" + powerPos);
+            Check("第89轮：电源总闸位于电气柜后方隔墙另一侧", powerBehindDivider, "pos=" + powerPos89);
+
+            var cable89 = GameObject.Find("PowerCable");
+            bool cableThroughWall = false;
+            if (cable89 != null)
+            {
+                var lr = cable89.GetComponent<LineRenderer>();
+                if (lr != null && lr.positionCount >= 3)
+                {
+                    var p0 = lr.GetPosition(0); var p1 = lr.GetPosition(1); var p2 = lr.GetPosition(2);
+                    cableThroughWall = Mathf.Abs(p1.z - 4.00f) < 0.12f   // 中间点穿隔墙
+                        && p2.z >= 4.05f && p0.z < 3.30f;                 // 起点在柜体侧、终点在总闸侧
+                }
+            }
+            Check("第89轮：供电电缆穿墙连接柜体与总闸", cableThroughWall);
 
             // ④ 两条疏散出口仍保留。
             var exits85 = UnityEngine.Object.FindObjectsByType<ExitDoor>(
@@ -5517,6 +5535,80 @@ namespace FireSafety.EditorTools
                     }
                 }
                 Check("第88轮：纸张出生点均在工位/柜包围盒外", spawnClear, $"furniture={furn.Count}");
+            }
+        }
+
+        static void TestRound89Changes()
+        {
+            bool IsFurn89(string n)
+            {
+                n = n.ToLowerInvariant();
+                return n.Contains("desk") || n.Contains("table") || n.Contains("chair")
+                    || n.Contains("cabinet") || n.Contains("counter") || n.Contains("bookshelf")
+                    || n.Contains("stool") || n.Contains("sofa");
+            }
+
+            var pantryFurn = new List<Bounds>();
+            bool eastLounge = false;
+            bool westLoungeTable = false; int westLoungeChairs = 0;
+            bool eastMicrowave = false; bool aisleBlocker = false;
+            bool dispenser = false;
+
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+                var b = Round84Bounds85(tr);
+                if (b.size.sqrMagnitude < 0.001f) continue;
+                string n = tr.name;
+                string nl = n.ToLowerInvariant();
+                if (n == "R89WaterDispenser") dispenser = true;
+                // 电器侧（东翼，x>3.5、z>7.0）：微波炉属电器，不在家具过滤列表内，先按分区判定。
+                if (b.center.x > 3.5f && b.center.z > 7.0f && nl.Contains("microwave")) eastMicrowave = true;
+                if (!IsFurn89(n)) continue;
+                if (b.center.z <= 4.0f) continue;
+                pantryFurn.Add(b);
+
+                // 电器侧（东翼，x>3.5、z>7.0）：保留台面 / 书柜，不应再混放休闲桌椅。
+                if (b.center.x > 3.5f && b.center.z > 7.0f)
+                {
+                    if (nl.Contains("lounge") && (nl.Contains("chair") || nl.Contains("table"))) eastLounge = true;
+                }
+                // 休息侧（西翼，x<-3.5、z>7.0）：保留圆桌 + 两把休闲椅。
+                if (b.center.x < -3.5f && b.center.z > 7.0f)
+                {
+                    if (nl.Contains("lounge") && nl.Contains("table")) westLoungeTable = true;
+                    if (nl.Contains("lounge") && nl.Contains("chair")) westLoungeChairs++;
+                }
+                // 中央过道（|x|<1.5，z 4.1~9.5）不应有家具。
+                if (b.center.x > -1.5f && b.center.x < 1.5f && b.center.z > 4.1f && b.center.z < 9.5f)
+                    aisleBlocker = true;
+            }
+
+            Check("第89轮：电器侧（东翼）保留微波炉", eastMicrowave);
+            Check("第89轮：电器侧不再混放休闲桌椅", !eastLounge);
+            Check("第89轮：休息侧（西翼）保留圆桌", westLoungeTable);
+            Check("第89轮：休息侧保留两把休闲椅", westLoungeChairs >= 2, $"chairs={westLoungeChairs}");
+            Check("第89轮：电器侧补饮水机", dispenser);
+            Check("第89轮：中央过道无家具遮挡", !aisleBlocker, $"furniture={pantryFurn.Count}");
+
+            // 茶水间出生点不压家具包围盒。
+            var g3 = GameObject.Find("SpawnGroup03");
+            if (g3 != null)
+            {
+                bool clear = true;
+                foreach (Transform sp in g3.transform)
+                {
+                    if (sp == null) continue;
+                    var p = sp.position;
+                    foreach (var b in pantryFurn)
+                    {
+                        if (p.x > b.min.x - 0.25f && p.x < b.max.x + 0.25f
+                            && p.z > b.min.z - 0.25f && p.z < b.max.z + 0.25f)
+                        { clear = false; break; }
+                    }
+                }
+                Check("第89轮：茶水间出生点在家具包围盒外", clear);
             }
         }
 
