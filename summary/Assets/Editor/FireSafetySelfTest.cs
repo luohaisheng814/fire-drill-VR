@@ -135,6 +135,8 @@ namespace FireSafety.EditorTools
             TestRound89Changes();
             Debug.Log("[TEST] 第90轮 电气出生点净空 / 茶水电器台面水杯清理与饮水机居中");
             TestRound90Changes();
+            Debug.Log("[TEST] 第91轮 双空地等大放大与东北角连通 / 常驻重开卡片 / 报到兜底展开室外知识板");
+            TestRound91Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5694,6 +5696,46 @@ namespace FireSafety.EditorTools
                 if (tr != null && tr.name.ToLowerInvariant().Contains("microwave")) microwave = true;
             }
             Check("第90轮：电器侧微波炉保留", microwave);
+        }
+
+        static void TestRound91Changes()
+        {
+            Transform FindRoot91(string name)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.parent == null && tr.name == name) return tr;
+                }
+                return null;
+            }
+
+            // ① 两块室外空地等大（8.50 × 11.00 m），东北角有连通垫把两翼连成一片。
+            var plazaA = FindRoot91("OutdoorPlaza");
+            var plazaB = FindRoot91("OutdoorPlazaB");
+            var ga = plazaA != null ? plazaA.Find("PlazaGround") : null;
+            var gb = plazaB != null ? plazaB.Find("PlazaBGround") : null;
+            bool grounds = ga != null && gb != null;
+            float aw = ga != null ? ga.localScale.x : 0f, ad = ga != null ? ga.localScale.z : 0f;
+            float bw = gb != null ? gb.localScale.x : 0f, bd = gb != null ? gb.localScale.z : 0f;
+            bool equal = grounds
+                && Mathf.Abs(aw - bw) <= 0.02f && Mathf.Abs(ad - bd) <= 0.02f
+                && Mathf.Abs(aw - 8.50f) <= 0.02f && Mathf.Abs(ad - 11.00f) <= 0.02f;
+            Check("第91轮：两块空地等大（8.50×11.00）", equal,
+                grounds ? $"A=({aw:0.00}×{ad:0.00}) B=({bw:0.00}×{bd:0.00})" : "广场地面缺失");
+            var conn = plazaA != null ? plazaA.Find("PlazaConnector") : null;
+            Check("第91轮：东北角连通垫就位（两翼连成一片）", conn != null);
+
+            // ② 结束面板：点「留在集合点」收成右下角常驻重开卡片，不再整页消失。
+            var panelSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/DrillEndPanel.cs");
+            Check("第91轮：结束面板接入常驻重开卡片",
+                panelSrc.Contains("BuildDock") && panelSrc.Contains("Minimize()"));
+            Check("第91轮：留在集合点按钮收成卡片而非直接隐藏",
+                panelSrc.Contains("_closeBtn.onClick.AddListener(Minimize)"));
+
+            // ③ 到达集合点报到时兜底展开室外通用知识墙与情景专属展板。
+            var dirSrc = System.IO.File.ReadAllText("Assets/Scripts/FireSafety/DrillFlowDirector.cs");
+            Check("第91轮：报到兜底展开室外知识板", dirSrc.Contains("RevealPlazaKnowledge"));
         }
 
         static Bounds Round84Bounds85(Transform tr)

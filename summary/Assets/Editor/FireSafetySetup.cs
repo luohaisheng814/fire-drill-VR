@@ -1380,9 +1380,10 @@ namespace FireSafety.EditorTools
             root.transform.rotation = Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            // 广场范围：x 7.25~13.75（宽 6.5），z -4~4（深 8），地面顶面 y=0 与室内地砖齐平
-            const float cx = 10.50f, cz = 0.00f;
-            const float w = 6.50f, d = 8.00f;
+            // 第 91 轮：东翼空地放大到 8.50 × 11.00 m（x 7.25~15.75，z -5.50~5.50），
+            // 与北翼空地同尺寸；东北角另加一条连通接地垫把两翼连成一片。
+            const float cx = 11.50f, cz = 0.00f;
+            const float w = 8.50f, d = 11.00f;
 
             var groundMat = EnsureSetupMaterial("Assets/Materials/PlazaGroundMat.mat",
                 new Color(0.46f, 0.47f, 0.45f), 0.06f);
@@ -1394,6 +1395,11 @@ namespace FireSafety.EditorTools
                 new Color(0.10f, 0.48f, 0.24f), 0.20f, new Color(0.12f, 0.42f, 0.18f));
 
             Boxing(root.transform, "PlazaGround", new Vector3(cx, -0.05f, cz), new Vector3(w, 0.10f, d), groundMat, true);
+
+            // 第 91 轮：东北角连通垫 —— 东翼北缘(z=5.50)到北翼南缘(z=9.60)之间，紧贴东墙外侧，
+            // 把两块空地在东北角连成一片，玩家可从任一出口走到另一片。
+            Boxing(root.transform, "PlazaConnector", new Vector3(7.55f, -0.05f, 7.55f),
+                new Vector3(0.60f, 0.10f, 4.10f), groundMat, true);
 
             // 三面 1.1 米矮围墙（南 / 北 / 东）；西侧不砌墙 —— 敞开接办公室走廊开口
             Boxing(root.transform, "PlazaFence_South", new Vector3(cx, 0.55f, cz - d * 0.5f + 0.05f), new Vector3(w, 1.10f, 0.10f), lowWallMat, true);
@@ -4794,8 +4800,9 @@ namespace FireSafety.EditorTools
             root.transform.rotation = Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            // 第 86 轮：北备用出口广场与东侧广场等大（宽 6.50 × 深 8.00），南缘接北门 z=9.60，中心 cz=13.60，北缘 z=17.60。
-            const float cx = 3.60f, cz = 13.60f, w = 6.50f, d = 8.00f;
+            // 第 91 轮：北翼空地与东翼统一放大到 8.50 × 11.00 m（x -0.65~7.85，z 9.60~20.60），
+            // 南缘接北门 z=9.60，北缘 z=20.60；东北角由 PlazaConnector 与东翼连通。
+            const float cx = 3.60f, cz = 15.10f, w = 8.50f, d = 11.00f;
             var groundMat = EnsureSetupMaterial("Assets/Materials/PlazaGroundMat.mat",
                 new Color(0.46f, 0.47f, 0.45f), 0.06f);
             var lowWallMat = EnsureSetupMaterial("Assets/Materials/PlazaFenceMat.mat",

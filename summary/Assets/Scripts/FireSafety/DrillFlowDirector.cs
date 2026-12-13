@@ -629,10 +629,25 @@ namespace FireSafety
                     "안전 집결지 도착·보고: 인원 점검, 미대피자를 책임자에게 보고, 소방대 대기."), null, 6f);
             }
 
+            // 第 91 轮：报到兜底展开室外通用知识墙与情景专属展板（不只依赖出口门事件）。
+            RevealPlazaKnowledge();
+
             // 报告完成即进入事后反馈阶段（Debriefing），HUD 与结束页都停在这一步
             CurrentStage = Stage.Debriefed;
             Log("⑦ 到达集合地点并报告 → ⑧ 事后反馈（" + RoleName + "）");
             Debug.Log("[Flow] ⑦ 到达集合点并报告，流程完成（" + (EndingSuccess ? "成功" : "待补报警") + "）");
+        }
+
+        /// <summary>兜底：把室外通用知识墙与情景专属展板全部展开（幂等）。</summary>
+        void RevealPlazaKnowledge()
+        {
+            var boards = FindObjectsByType<PlazaKnowledgeBoard>(FindObjectsInactive.Include);
+            for (int i = 0; i < boards.Length; i++)
+                if (boards[i] != null) boards[i].RevealPlaza();
+
+            var scenarios = FindObjectsByType<ScenarioKnowledgeBoards>(FindObjectsInactive.Include);
+            for (int i = 0; i < scenarios.Length; i++)
+                if (scenarios[i] != null) scenarios[i].RevealPlaza();
         }
 
         /// <summary>本次演练是否算成功应对（不灭火直接疏散、停止灭火、危险增加转疏散都算）。</summary>

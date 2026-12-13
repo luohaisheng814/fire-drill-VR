@@ -40,6 +40,12 @@ namespace FireSafety
         Text _title, _body, _foot;
         Button _retryBtn, _closeBtn;
 
+        // 第 91 轮：点「留在集合点」后，主面板收成右下角常驻小卡片（重演练入口），不再整页消失。
+        Canvas _dockCanvas;
+        Button _dockButton;
+        Text _dockLabel;
+        bool _minimized;
+
         void Awake() { Instance = this; }
         void OnDestroy() { if (Instance == this) Instance = null; }
 
@@ -47,8 +53,10 @@ namespace FireSafety
         {
             LastRecord = record ?? "";
             IsOpen = true;
+            _minimized = false;
             if (_canvas == null) Build();
             else _canvas.gameObject.SetActive(true);
+            if (_dockCanvas != null) _dockCanvas.gameObject.SetActive(false);
             Refresh();
             Debug.Log("[End] 结束面板已弹出（到达集合点并报告）");
         }
@@ -56,7 +64,21 @@ namespace FireSafety
         public void Hide()
         {
             IsOpen = false;
+            _minimized = false;
             if (_canvas != null) _canvas.gameObject.SetActive(false);
+            if (_dockCanvas != null) _dockCanvas.gameObject.SetActive(false);
+        }
+
+        /// <summary>第 91 轮：点「留在集合点」——主面板收起，右下角常驻「重新演练」小卡片。</summary>
+        public void Minimize()
+        {
+            IsOpen = false;
+            _minimized = true;
+            if (_canvas != null) _canvas.gameObject.SetActive(false);
+            if (_dockCanvas == null) BuildDock();
+            if (_dockCanvas != null) _dockCanvas.gameObject.SetActive(true);
+            PlaceDock();
+            Debug.Log("[End] 结束面板已收成右下角「重新演练」入口");
         }
 
         /// <summary>探针用：把面板摆到相机正前方（世界空间面板换机位后会停在旧位置）。</summary>
@@ -73,8 +95,8 @@ namespace FireSafety
 
         void LateUpdate()
         {
-            if (!IsOpen) return;
-            ForcePlace();
+            if (IsOpen) { ForcePlace(); return; }
+            if (_minimized) PlaceDock();
         }
 
         void Refresh()
@@ -137,7 +159,62 @@ namespace FireSafety
 
             _closeBtn = MakeButton(panel.transform, "", new Vector2(250, -652), new Vector2(430, 84),
                                    new Color(0.16f, 0.22f, 0.34f));
-            _closeBtn.onClick.AddListener(Hide);
+            _closeBtn.onClick.AddListener(Minimize);
+        }
+
+        /// <summary>右下角常驻小卡片：留在集合点后出现，点击重新演练并回到语言确认弹窗。</summary>
+        void BuildDock()
+        {
+            var go = new GameObject("DrillEndDock", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.transform.SetParent(transform, false);
+            _dockCanvas = go.GetComponent<Canvas>();
+            _dockCanvas.renderMode = RenderMode.WorldSpace;
+            _dockCanvas.sortingOrder = 461;
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(360, 110);
+            rt.localScale = Vector3.one * panelScale;
+
+            var b = new GameObject("Btn_RestartDock", typeof(RectTransform), typeof(Image), typeof(Button));
+            b.transform.SetParent(go.transform, false);
+            var img = b.GetComponent<Image>();
+            img.color = new Color(0.10f, 0.46f, 0.30f, 0.96f);
+            img.raycastTarget = true;
+            _dockButton = b.GetComponent<Button>();
+            _dockButton.targetGraphic = img;
+            _dockButton.onClick.AddListener(() => RestartLocaleDialog.Open());
+            var brt = b.GetComponent<RectTransform>();
+            brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
+            brt.pivot = new Vector2(0.5f, 0.5f);
+            brt.sizeDelta = new Vector2(340, 92);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(b.transform, false);
+            _dockLabel = labelGo.GetComponent<Text>();
+            _dockLabel.text = DrillLocale.T("重新演练\n选择情景", "RESTART\nChoose scenario", "재훈련\n상황 선택");
+            _dockLabel.fontSize = 25;
+            _dockLabel.color = Color.white;
+            _dockLabel.font = UIFont.Resolve();
+            if (_dockLabel.font != null) _dockLabel.material = _dockLabel.font.material;
+            _dockLabel.alignment = TextAnchor.MiddleCenter;
+            _dockLabel.raycastTarget = false;
+            var lrt = labelGo.GetComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(8f, 4f);
+            lrt.offsetMax = new Vector2(-8f, -4f);
+
+            b.AddComponent<ButtonFeedback>().Init(img.color);
+            go.SetActive(false);
+        }
+
+        /// <summary>把右下角小卡片放到相机前下方偏右，转头也保持在视野右下角。</summary>
+        void PlaceDock()
+        {
+            var cam = Camera.main;
+            Transform c = cam != null ? cam.transform : transform;
+            Vector3 pos = c.position + c.forward * 0.82f + c.right * 0.28f + c.up * -0.19f;
+            _dockCanvas.transform.position = pos;
+            _dockCanvas.transform.rotation = Quaternion.LookRotation(pos - c.position, c.up);
         }
 
         Text MakeText(Transform parent, string content, int size, Color color,
