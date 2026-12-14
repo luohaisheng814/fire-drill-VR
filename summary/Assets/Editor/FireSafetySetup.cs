@@ -297,7 +297,8 @@ namespace FireSafety.EditorTools
             //    开关高度 0.8~1.5 m、每个报警点水平覆盖 25 m；面板文字直接贴在按钮面板上，
             //    不再挂一块向前伸出的世界空间大牌子（旧牌子会读成「悬浮的第二台报警器」）。
             //    北墙 (z=3.76) / 西墙北段 (x=-6.54, z=2.20) / 南墙 (z=-3.96) / 茶水间南墙中段 (x=5.95, z=-3.96)
-            //    纸张档案区新增西墙南段专用报警点 (x=-6.54, z=-5.52)，避开桌面与柜体。
+            //    纸张档案区专用报警点 (x=-6.54, z=-5.20)：R98 从火桌后方难取位置移到南通道侧净空墙面，
+            //    位于来路线可达处、与纸张灭火器（西墙北段）相距 ≥2.8 m，避开火桌与南侧大桌。
             var legacyAlarm = GameObject.Find("AlarmCallButton");
             if (legacyAlarm != null) UnityEngine.Object.DestroyImmediate(legacyAlarm);
 
@@ -305,7 +306,7 @@ namespace FireSafety.EditorTools
             var btnW = BuildAlarmCallButton("AlarmCallButton_West", new Vector3(-6.54f, 0f, 2.20f), 90f);
             var btnS = BuildAlarmCallButton("AlarmCallButton_South", new Vector3(2.55f, 0f, -3.96f), 0f);
             var btnE = BuildAlarmCallButton("AlarmCallButton_East", new Vector3(5.95f, 0f, -3.96f), 0f);
-            var btnP = BuildAlarmCallButton("AlarmCallButton_Paper", new Vector3(-6.54f, 0f, -5.52f), 90f);
+            var btnP = BuildAlarmCallButton("AlarmCallButton_Paper", new Vector3(-6.54f, 0f, -5.20f), 90f);
             Debug.Log("[Setup] ✔ 手动报警按钮（壁挂 ×5）：北" + btnN.transform.position.ToString("F2")
                       + " / 西" + btnW.transform.position.ToString("F2")
                       + " / 南" + btnS.transform.position.ToString("F2")
@@ -1594,7 +1595,7 @@ namespace FireSafety.EditorTools
             // 正好落在 20 m 上限内；三台分别守住电气区、纸张区、茶水间三个独立隔间。
             // 第 53 轮：大厅情景 1 独立火情再加 1 台 04 号专用瓶，位于北墙中段、废纸桶火源北侧 3.4 m。
             Vector3 ext01Pos = new Vector3(-4.85f, 0.75f, 3.42f);    // 电气：北墙西段净空段（距电气火源 2.51 m，处于 2.15~3.5 m 就近带；瓶顶≤1.5 m）
-            Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -1.55f);   // 纸张：西墙柜旁净空（火西移后距火源约 3.17 米）
+            Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -2.40f);   // 纸张：西墙北段来路线侧净空（R98 就近落位，距火源约 2.31 米，避开火桌/椅子）
             Vector3 ext03Pos = new Vector3(1.80f, 0.75f, 8.70f);    // 第65轮：新区茶水间隔断旁（K급 湿化学瓶）
             Vector3 ext04Pos = new Vector3(1.55f, 0.75f, 3.42f);    // 情景 1：北墙东段；避开分隔门洞 approach，与电气火源拉开安全距离，独立于 01/02/03
 
@@ -5117,7 +5118,25 @@ namespace FireSafety.EditorTools
                 AddPointLight(sconce, "SconceLight", warmWhite, 0.5f, 4.0f, 0f);
             }
 
-            Debug.Log("[Setup] ✔ 第 67 轮：新区照明补齐（吸顶灯 4 / 工位台灯 3 / 落地灯 1 / 壁灯 4），暖白光分层照亮房间。");
+            // ⑤ 纸张档案区顶灯（R98）：火桌与北侧来路线正上方一盏吸顶灯，暖白 1.25、范围 6 m，
+            //    未起火（火灾初起之前）时保证纸张区照度可供人正常行走；起火后再由 FireLight 转昏暗氛围。
+            Transform paperDisc = root.transform.Find("PaperCeilingDisc");
+            if (paperDisc == null)
+            {
+                var pgo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pgo.name = "PaperCeilingDisc";
+                var pc = pgo.GetComponent<Collider>();
+                if (pc != null) UnityEngine.Object.DestroyImmediate(pc);
+                paperDisc = pgo.transform;
+                paperDisc.SetParent(root.transform, false);
+            }
+            paperDisc.position = new Vector3(-4.50f, 2.92f, -4.30f);
+            paperDisc.localScale = new Vector3(0.32f, 0.015f, 0.32f);
+            var paperMr = paperDisc.GetComponent<MeshRenderer>();
+            if (paperMr != null) paperMr.sharedMaterial = shadeMat;
+            AddPointLight(paperDisc, "PaperCeilingLight", warmWhite, 1.25f, 6.0f, -0.02f);
+
+            Debug.Log("[Setup] ✔ 第 67 轮：新区照明补齐（吸顶灯 4 / 工位台灯 3 / 落地灯 1 / 壁灯 4）；R98 纸张区补顶灯 1，暖白光分层照亮房间。");
         }
 
         // ================================================================

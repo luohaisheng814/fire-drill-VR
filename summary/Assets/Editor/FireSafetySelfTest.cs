@@ -148,6 +148,8 @@ namespace FireSafety.EditorTools
             TestRound96Changes();
             Debug.Log("[TEST] 第97轮 灭火器多语言可见兜底 / 语言重选闭环 / 先报警门控 / 操作致火势变大即撤");
             TestRound97Changes();
+            Debug.Log("[TEST] 第98轮 纸张灭火器与报警点就近重排 / 纸张区起步照度补足");
+            TestRound98Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -1061,8 +1063,8 @@ namespace FireSafety.EditorTools
                     Check("第40轮：纸张灭火器贴西墙面（距墙 ≤ 0.30 米）",
                         Mathf.Abs(ext02.transform.position.x - (-6.55f)) <= 0.30f,
                         "x=" + ext02.transform.position.x.ToString("F2"));
-                    Check("第49轮：纸张灭火器已避开文件柜与青色办公椅（z 在 -1.80~-0.95 的净空墙段；第60轮随火西移南调）",
-                        ext02.transform.position.z > -1.80f && ext02.transform.position.z < -0.95f,
+                    Check("第98轮：纸张灭火器落在西墙北段来路线净空墙段（z 在 -2.80~-2.00，避开火桌/椅子）",
+                        ext02.transform.position.z > -2.80f && ext02.transform.position.z < -2.00f,
                         "z=" + ext02.transform.position.z.ToString("F2"));
                     var rb02 = ext02.GetComponent<Rigidbody>();
                     Check("第40轮：挂墙的 02 号瓶已关物理（否则一进 Play 就摔回地面）",
@@ -6218,6 +6220,65 @@ namespace FireSafety.EditorTools
                     flow97.GetType().GetProperty("AlarmReported") != null);
                 Check("第97轮：已发展火势可触发直接疏散（DangerIncreased 字段）",
                     flow97.GetType().GetProperty("DangerIncreased") != null);
+            }
+        }
+
+        static void TestRound98Changes()
+        {
+            Transform FindTr98(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+
+            var ext0298 = FindTr98("Extinguisher02");
+            var btnP98 = FindTr98("AlarmCallButton_Paper");
+            var paperFire98 = FindTr98("PaperFire");
+            Check("第98轮：纸张灭火器在位", ext0298 != null);
+            Check("第98轮：纸张专用报警点在位", btnP98 != null);
+
+            // ① 灭火器就近覆盖火源：距火 2.15~3.6 m（NFTC 101 安全半径 + 0.6 m 余量，取瓶不触烧）。
+            if (ext0298 != null && paperFire98 != null)
+            {
+                var dFire98 = Vector3.Distance(
+                    new Vector3(ext0298.position.x, 0f, ext0298.position.z),
+                    new Vector3(paperFire98.position.x, 0f, paperFire98.position.z));
+                Check("第98轮：纸张灭火器距火源 2.15~3.6 m",
+                    dFire98 >= 2.15f && dFire98 <= 3.60f, $"d={dFire98:0.00}");
+                Check("第98轮：灭火器瓶顶 ≤ 1.50 m（NFTC 101 取用高度）",
+                    ext0298.position.y <= 1.50f, $"y={ext0298.position.y:0.00}");
+            }
+
+            // ② 报警点与灭火器沿墙分开 ≥1.5 m；按钮中心高度 0.8~1.5 m（NFTC 203）。
+            if (ext0298 != null && btnP98 != null)
+            {
+                var sep98 = Vector3.Distance(
+                    new Vector3(ext0298.position.x, 0f, ext0298.position.z),
+                    new Vector3(btnP98.position.x, 0f, btnP98.position.z));
+                Check("第98轮：纸张灭火器与报警点间距 ≥1.5 m", sep98 >= 1.50f, $"sep={sep98:0.00}");
+
+                var knob98 = btnP98.Find("AlarmKnob");
+                if (knob98 != null)
+                {
+                    float knobY98 = knob98.position.y;
+                    Check("第98轮：报警按钮中心高度 0.8~1.5 m（NFTC 203）",
+                        knobY98 >= 0.80f && knobY98 <= 1.50f, $"knobY={knobY98:0.00}");
+                }
+            }
+
+            // ③ 纸张区起步照度：起火前有一盏常开顶灯覆盖火桌与来路线。
+            var paperLamp98 = FindTr98("PaperCeilingLight");
+            Check("第98轮：纸张区顶灯已装配（PaperCeilingLight）", paperLamp98 != null);
+            if (paperLamp98 != null)
+            {
+                var lamp98 = paperLamp98.GetComponent<Light>();
+                Check("第98轮：纸张区顶灯起火前常开、强度 > 0、范围 ≥ 5 m",
+                    lamp98 != null && lamp98.enabled && lamp98.intensity > 0f && lamp98.range >= 5.0f,
+                    lamp98 != null ? $"int={lamp98.intensity:0.00}, range={lamp98.range:0.00}" : "null");
             }
         }
 
