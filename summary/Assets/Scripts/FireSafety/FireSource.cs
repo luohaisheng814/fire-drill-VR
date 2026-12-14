@@ -25,6 +25,14 @@ namespace FireSafety
         public float extinguishThreshold = 2.5f;
         [Range(0f, 1f)] public float progress01;
 
+        [Header("动态火势（第 95 轮）")]
+        [Tooltip("起火后多少秒内视为初期火势（可尝试初期处置）；超过即判定为火势已发展，不再适合初期灭火")]
+        public float incipientSeconds = 25f;
+        [Tooltip("是否已由初期火势发展为不可初期处置的火势（由起火时长动态判定）")]
+        public bool IsDeveloped { get; private set; }
+        /// <summary>自起火起经过的秒数；未点燃为 -1。</summary>
+        public float FireAgeSeconds => _igniteTime >= 0f ? Time.time - _igniteTime : -1f;
+
         [Header("阶段门控")]
         [Tooltip("为 true 时喷射不推进灭火进度（例：电气设备火必须先切断电源）")]
         public bool extinguishLocked = false;
@@ -48,6 +56,7 @@ namespace FireSafety
         private float _baseIntensity;
         private float _baseVolume;
         private float _lastBlockedLog = -999f;
+        private float _igniteTime = -1f;
 
         private void Awake()
         {
@@ -70,6 +79,14 @@ namespace FireSafety
         private void Update()
         {
             if (IsExtinguished) return;
+
+            // 第 95 轮：动态判定火势发展——超过初期处置窗口即标记为「已发展」，初期处置不再可行。
+            if (_igniteTime >= 0f && !IsDeveloped && FireAgeSeconds > incipientSeconds)
+            {
+                IsDeveloped = true;
+                Debug.Log("[FireSource] " + name + " 火势已发展（起火 " + FireAgeSeconds.ToString("F1") + " s > " + incipientSeconds.ToString("F0")
+                          + " s）：不再适合初期灭火，应直接撤离。");
+            }
 
             if (fireLight)
             {
@@ -113,6 +130,8 @@ namespace FireSafety
             IsExtinguished = false;
             IsBurning = true;
             progress01 = 0f;
+            _igniteTime = Time.time;
+            IsDeveloped = false;
 
             if (!gameObject.activeSelf) gameObject.SetActive(true);
 
@@ -146,6 +165,8 @@ namespace FireSafety
             IsExtinguished = true;
             IsBurning = false;
             progress01 = 1f;
+            _igniteTime = -1f;
+            IsDeveloped = false;
 
             // 第 50 轮：装饰火（FlameDecor_*）不在 particles 数组里，必须统一停掉自身与全部子粒子，
             // 否则主火血量归零后，周围几簇小火还会继续烧。
@@ -179,6 +200,8 @@ namespace FireSafety
             IsBurning = false;
             IsExtinguished = false;
             progress01 = 0f;
+            _igniteTime = -1f;
+            IsDeveloped = false;
             startUnlit = true;
             ClearFlame();
         }

@@ -156,6 +156,11 @@ namespace FireSafety
         float _lastProgress = -1f;
         float _lastProgressAt = -1f;
         bool _discoveredToast, _alertedToast, _assessed, _assessedToast, _evacuated, _evacuateToast, _reportToast;
+        bool _idleEvacToast;
+
+        [Header("⑤ 不卡死兜底（第 95 轮）")]
+        [Tooltip("初期处置阶段，负责人断电后一直未拿灭火器、也未喷射，超过该秒数后提示可直接撤离（不强制拿瓶）")]
+        public float postCutIdleSeconds = 15f;
 
         void Awake()
         {
@@ -296,6 +301,17 @@ namespace FireSafety
                     return;
                 }
 
+                // 第 95 轮：动态火势发展——起火超过初期窗口已发展，不再适合初期灭火 → 立即撤离。
+                if (fire != null && fire.IsDeveloped)
+                {
+                    DangerIncreased = true;
+                    Log("⑤ 火势已发展（动态判定）→ 停止初期处置，直接疏散");
+                    BeginEvacuation(DrillLocale.T("火势已发展、超出初期处置窗口：不要再尝试灭火，立即沿绿色安全出口疏散。",
+                                                  "The fire has grown beyond the initial-response window: stop attempting an attack and evacuate via the green exit.",
+                                                  "화재가 초기 대응 한계를 넘어 성장: 소화 시도를 멈추고 녹색 비상구로 즉시 대피하세요."), true, false);
+                    return;
+                }
+
                 if (ext != null && ext.IsSpraying)
                 {
                     if (!HasSprayed) _firstSprayAt = Time.time;
@@ -307,9 +323,20 @@ namespace FireSafety
                     _notSprayingSince = Time.time;
                 }
 
-                // 从未喷射、已远离火源并走到安全出口附近 → 玩家选择直接疏散
-                if (!HasSprayed && allowDirectEvacuation
-                    && PlayerToFireDistance() > directEvacuateDistance && PlayerNearExit())
+                // 第 95 轮：断电后长时间未拿灭火器、也未喷射 → 提示可直接撤离（系统不等待拿瓶，避免卡死）。
+                if (!HasSprayed && RoleAllowsAttack && fire != null && fire.IsBurning && !fire.IsExtinguished
+                    && ExtinguishElapsed > postCutIdleSeconds && !_idleEvacToast)
+                {
+                    _idleEvacToast = true;
+                    DrillToast.Show(DrillLocale.T(
+                        "现场判断：若火势已超出初期处置范围或退路不明，不必强求灭火，可直接沿安全出口撤离。",
+                        "On-site read: if the fire is beyond initial-response range or your escape route is unclear, evacuation is valid without forcing an attack.",
+                        "현장 판단: 화재가 초기 대응 범위를 넘었거나 도주로가 불분명하면 소화를 강요하지 말고 안전 출구로 대피하세요."), null, 6f);
+                }
+
+                // 从未喷射、已经走到安全出口附近 → 玩家选择直接疏散
+                // （第 95 轮：取消「距火源 >6 米」的附加门槛，紧凑办公室内也不会卡在灭火阶段）
+                if (!HasSprayed && allowDirectEvacuation && PlayerNearExit())
                 {
                     EvacuatedWithoutExtinguishing = true;
                     Log("⑤ 未进行灭火，选择直接疏散（成功路径）");
@@ -398,8 +425,10 @@ namespace FireSafety
                 : 999f;
             bool nearEnough = dist <= initialAttackMaxDistance;
             bool powerOk = sc == null || !sc.requirePowerCut || (sc.powerSwitch != null && sc.powerSwitch.IsCut);
+            bool stillIncipient = fire == null || !fire.IsDeveloped;
 
-            CanAttemptInitial = fireAlive && nearEnough && RoleAllowsAttack;
+            // 第 95 轮：火势已发展（起火超过初期处置窗口）→ 不具备初期处置条件，直接疏散。
+            CanAttemptInitial = fireAlive && nearEnough && RoleAllowsAttack && stillIncipient && powerOk;
             if (!RoleAllowsAttack)
             {
                 // 第 46 轮：普通员工没有初期处置权限 —— 条件再好也走 B（立即疏散）
@@ -425,9 +454,13 @@ namespace FireSafety
                         : DrillLocale.T("火势处于初期、灭火器在 " + dist.ToString("F1") + " 米内 → 可以尝试，但电气火必须先断电。",
                                         "Incipient fire, extinguisher within " + dist.ToString("F1") + " m — allowed, but cut the power first for electrical fires.",
                                         "초기 화재, 소화기 " + dist.ToString("F1") + " m 이내 → 가능하나 전기 화재는 전원 차단이 먼저."))
-                    : DrillLocale.T("不具备初期处置条件（火势规模 / 器材距离 / 视野）→ 优先疏散（B），不要尝试灭火。",
-                                    "Conditions not met (fire size / equipment distance / visibility) → evacuate (B); do not attempt an attack.",
-                                    "초기 대응 조건 미충족(화재 규모/장비 거리/시야) → 대피 우선(B), 소화 시도 금지.");
+                    : stillIncipient
+                        ? DrillLocale.T("不具备初期处置条件（火势规模 / 器材距离 / 视野）→ 优先疏散（B），不要尝试灭火。",
+                                        "Conditions not met (fire size / equipment distance / visibility) → evacuate (B); do not attempt an attack.",
+                                        "초기 대응 조건 미충족(화재 규모/장비 거리/시야) → 대피 우선(B), 소화 시도 금지.")
+                        : DrillLocale.T("火势已发展、超出初期处置窗口 → 不要再尝试灭火，直接沿安全出口疏散（B）。",
+                                        "The fire has grown beyond the initial-response window — do not attempt an attack; evacuate directly via the safe exit (B).",
+                                        "화재가 초기 대응 한계를 넘어 성장 → 소화 시도 금지, 안전 출구로 바로 대피(B).");
             }
 
             if (!_assessedToast)

@@ -142,6 +142,8 @@ namespace FireSafety.EditorTools
             Debug.Log("[TEST] 第93轮 电器侧报警点重排 / 邻墙墙色统一 / 共面冗余闪烁消除 / 茶水灭火器距离回归");
             TestRound93Changes();
             TestRound94Changes();
+            Debug.Log("[TEST] 第95轮 灭火器与报警点分离 / 动态火势发展判定 / 直接疏散不卡死兜底 / 出口牌不穿墙");
+            TestRound95Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5867,14 +5869,14 @@ namespace FireSafety.EditorTools
                     || n.Contains("sofa") || n.Contains("rug") || n.Contains("bench") || n.Contains("fire");
             }
 
-            // ① 电器侧报警点保留在东墙净空段（不被饮水机/台面遮挡）。
+            // ① 电器侧报警点保留在东墙隔断侧（R95：与灭火器沿墙分开 ≥1.5 m）。
             var btnE93 = FindTr93("AlarmCallButton_WingEast");
             Check("第93轮：电器侧报警点保留", btnE93 != null);
             if (btnE93 != null)
             {
                 var bb = Round84Bounds85(btnE93);
-                Check("第93轮：报警点位于东墙净空段（z 5.60~6.50，x>6.70）",
-                    bb.center.z >= 5.60f && bb.center.z <= 6.50f && bb.center.x > 6.70f,
+                Check("第93轮：报警点位于东墙隔断侧（z 4.10~4.60，x>6.70）",
+                    bb.center.z >= 4.10f && bb.center.z <= 4.60f && bb.center.x > 6.70f,
                     $"x={bb.center.x:0.00} z={bb.center.z:0.00}");
             }
 
@@ -6048,6 +6050,67 @@ namespace FireSafety.EditorTools
             var exts94 = UnityEngine.Object.FindObjectsByType<Extinguisher>(
                 FindObjectsInactive.Include, FindObjectsSortMode.None);
             Check("第94轮：灭火器总数回归 4 台", exts94.Length == 4, $"n={exts94.Length}");
+        }
+
+        static void TestRound95Changes()
+        {
+            Transform FindTr95(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+
+            // ① 灭火器 03 与东墙报警点沿墙分开 ≥1.5 m（不再上下叠放）。
+            var ext0395 = FindTr95("Extinguisher03");
+            var btnE95 = FindTr95("AlarmCallButton_WingEast");
+            Check("第95轮：灭火器03与报警点均在位", ext0395 != null && btnE95 != null);
+            if (ext0395 != null && btnE95 != null)
+            {
+                var sep = Vector3.Distance(
+                    new Vector3(ext0395.position.x, 0f, ext0395.position.z),
+                    new Vector3(btnE95.position.x, 0f, btnE95.position.z));
+                Check("第95轮：灭火器与报警点间距 ≥1.5 m", sep >= 1.50f, $"sep={sep:0.00}");
+
+                // 灭火器仍就近覆盖火源（NFTC 101：2.15~3.6 m，超出危险半径 +0.6 m 安全余量）。
+                var dFire95 = Vector3.Distance(
+                    new Vector3(ext0395.position.x, 0f, ext0395.position.z),
+                    new Vector3(6.44f, 0f, 8.20f));
+                Check("第95轮：灭火器03距火源 2.15~3.6 m", dFire95 >= 2.15f && dFire95 <= 3.60f, $"d={dFire95:0.00}");
+            }
+
+            // ② 动态火势：现场火源配置了初期处置窗口（incipientSeconds），未点燃时不标记为已发展。
+            var fires95 = UnityEngine.Object.FindObjectsByType<FireSource>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            bool windowOk95 = true;
+            string fireDetail95 = "";
+            foreach (var f in fires95)
+            {
+                if (f == null) continue;
+                if (f.incipientSeconds <= 0f) { windowOk95 = false; fireDetail95 = f.name; }
+                Check("第95轮：" + f.name + " 未点燃时不判定为已发展", !f.IsDeveloped);
+            }
+            Check("第95轮：火源配置初期处置窗口 incipientSeconds>0", windowOk95, fireDetail95);
+
+            // ③ 流程兜底：直接疏散允许、断电后长时间未拿瓶的提示窗口已配置；出口不少于 2 处。
+            var flow95 = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>(
+                UnityEngine.FindObjectsInactive.Include);
+            Check("第95轮：流程编排器在位", flow95 != null);
+            if (flow95 != null)
+            {
+                Check("第95轮：允许不灭火直接疏散（不强制拿瓶）", flow95.allowDirectEvacuation);
+                Check("第95轮：断电后未拿瓶的兜底提示窗口已配置", flow95.postCutIdleSeconds > 0f,
+                    $"idle={flow95.postCutIdleSeconds:0.0}s");
+            }
+            var exits95 = UnityEngine.Object.FindObjectsByType<ExitDoor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第95轮：安全出口不少于 2 处", exits95.Length >= 2, $"n={exits95.Length}");
+            foreach (var ex in exits95)
+                Check("第95轮：" + ex.name + " 出口牌高度在位（signHeight≈2.42）",
+                    ex.signHeight >= 2.30f && ex.signHeight <= 2.55f, $"h={ex.signHeight:0.00}");
         }
 
         static Bounds Round84Bounds85(Transform tr)

@@ -5467,8 +5467,9 @@ namespace FireSafety.EditorTools
                 pantryPoint.transform.position = new Vector3(4.55f, 0.02f, 8.20f);
 
             // 03 号灭火器就近挂东墙（NFTC 101：步行距离 ≤20 m、取用高度 ≤1.5 m、前方净空；
-            // 距火源水平 2.15~3.6 m，避开台面 B/C 家具碰撞体；东墙内面 x≈7.06，墙内法线指向房间为 -X）。
-            var ext03Pos = new Vector3(6.92f, 0.75f, 5.90f);
+            // 距火源 2.15~3.6 m（超出危险半径 +0.6 m 安全余量），避开台面 B/C 家具碰撞体；东墙内面 x≈7.06，墙内法线指向房间为 -X）。
+            // 第 95 轮：灭火器与东墙报警点沿墙分开 ≥1.5 m（瓶近电器台面，报警点靠隔断门一侧）。
+            var ext03Pos = new Vector3(6.92f, 0.75f, 6.05f);
             var ext03 = GameObject.Find("Extinguisher03");
             if (ext03 != null)
             {
@@ -7237,14 +7238,14 @@ namespace FireSafety.EditorTools
             var wallMat93 = EnsureSetupMaterial("Assets/Materials/OfficeWallMat.mat",
                 new Color(0.62f, 0.50f, 0.38f), 0.05f);
 
-            // ① 电器侧手动报警点（AlarmCallButton_WingEast）：原先贴在饮水机后方（被台面电器部分遮挡），
-            //    移到东墙南段净空处（z≈6.05，台面 A/B 以南、壁灯以南的过道墙面），醒目、可达、不压台面/灯具。
+            // ① 电器侧手动报警点（AlarmCallButton_WingEast）：第 95 轮与东墙灭火器沿墙分开 ≥1.5 m ——
+            //    报警点靠隔断门一侧（z≈4.30），灭火器靠电器台面（z≈6.05）；醒目、可达、不压台面/灯具。
             var btnE93 = FindTransformExact("AlarmCallButton_WingEast");
             if (btnE93 != null)
             {
-                btnE93.localPosition = new Vector3(7.00f, 0f, 6.05f);
+                btnE93.localPosition = new Vector3(6.96f, 0f, 4.30f);
                 btnE93.localRotation = Quaternion.Euler(0f, -90f, 0f);
-                Debug.Log("[Setup] R93 电器侧报警点移到东墙净空处：(7.00,0,6.05) yaw -90。");
+                Debug.Log("[Setup] R95 电器侧报警点移到东墙隔断侧：(6.96,0,4.30) yaw -90；与灭火器间距 ≥1.5 m。");
             }
 
             // ② 北翼（z≥3.6）墙色统一：活动的原始高墙/隔断若仍挂调色板纹理（palette_*），统一换成 OfficeWallMat；
