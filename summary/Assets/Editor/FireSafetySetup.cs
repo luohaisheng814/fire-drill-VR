@@ -221,6 +221,7 @@ namespace FireSafety.EditorTools
             SetupRound90();
             SetupRound92();
             SetupRound93();
+            SetupRound94();
 
             // 第 83 轮：WindowWall_North_Solid 是与定制分隔墙共面叠压的原始冗余墙（第 76/77 轮保守保留），
             // 定制 WingNDivider_West/East 已覆盖分隔墙整面，故两个副本一并停用，消除新区 Z-fighting 闪烁。
@@ -1595,11 +1596,12 @@ namespace FireSafety.EditorTools
             var spawnP0 = EnsureSpawn(g2, "Spawn01", new Vector3(-5.10f, 0f, -1.80f), paperLook);
             var spawnP1 = EnsureSpawn(g2, "Spawn02", new Vector3(-3.10f, 0f, -5.10f), paperLook);
 
-            // 情景三（茶水间）：第 65 轮把活动情景迁到北侧新区茶水间（台面 WingNCounter 上方）。
-            var pantryFirePos = new Vector3(4.20f, 1.06f, 9.02f);
+            // 情景三（茶水间）：第 94 轮确认起火点落在东侧电器台面（微波炉/饮水机）上方，
+            // 与「茶水间台面电器起火」剧情一致；西侧为休息区，不放火源。
+            var pantryFirePos = new Vector3(6.44f, 1.30f, 8.20f);
             var pantryLook = new Vector3(pantryFirePos.x, 1.0f, pantryFirePos.z);
             var spawnK0 = EnsureSpawn(g3, "Spawn01", new Vector3(0.80f, 0f, 5.40f), pantryLook);
-            var spawnK1 = EnsureSpawn(g3, "Spawn02", new Vector3(-1.00f, 0f, 5.60f), pantryLook);
+            var spawnK1 = EnsureSpawn(g3, "Spawn02", new Vector3(0.20f, 0f, 5.80f), pantryLook);
             var spawnK2 = spawnK1;
 
             // ---------------- 起火的电气设备（配电柜） ----------------
@@ -5452,8 +5454,9 @@ namespace FireSafety.EditorTools
                 }
             }
 
-            // ④ 茶水间火源迁到新区西侧休闲区方位；局部烟区 / 全局烟区按 followFires 自动跟随。
-            var pantryFirePos = new Vector3(-3.20f, 1.06f, 8.60f);
+            // ④ 第 94 轮确认茶水间起火点：东侧电器台面（微波炉/饮水机）上方，与「台面电器起火」剧情一致；
+            //    局部烟区 / 全局烟区按 followFires 自动跟随。西侧保留为休息区，不放火源。
+            var pantryFirePos = new Vector3(6.44f, 1.30f, 8.20f);
             var pantryFire = GameObject.Find("PantryFire");
             if (pantryFire != null) pantryFire.transform.position = pantryFirePos;
             var pantrySmoke = GameObject.Find("PantrySmoke");
@@ -5461,18 +5464,18 @@ namespace FireSafety.EditorTools
                 pantrySmoke.transform.position = pantryFirePos + new Vector3(0f, 0.44f, 0f);
             var pantryPoint = GameObject.Find("ExtinguishPoint_Pantry");
             if (pantryPoint != null)
-                pantryPoint.transform.position = new Vector3(-4.80f, 0.02f, 8.60f);
+                pantryPoint.transform.position = new Vector3(4.55f, 0.02f, 8.20f);
 
-            // 03 号湿化学瓶随火源移到西墙附近（NFTC 101：步行距离 ≤20 m、取用高度 ≤1.5 m、前方净空；
-            // 自检口径：瓶距火 2.15~3.5 m，不取瓶即不进危险半径）。
-            var ext03Pos = new Vector3(-6.30f, 0.75f, 8.60f);
+            // 03 号灭火器就近挂东墙（NFTC 101：步行距离 ≤20 m、取用高度 ≤1.5 m、前方净空；
+            // 距火源水平 2.15~3.6 m，避开台面 B/C 家具碰撞体；东墙内面 x≈7.06，墙内法线指向房间为 -X）。
+            var ext03Pos = new Vector3(6.92f, 0.75f, 5.90f);
             var ext03 = GameObject.Find("Extinguisher03");
             if (ext03 != null)
             {
                 ext03.transform.position = ext03Pos;
                 ext03.transform.rotation = Quaternion.identity;
             }
-            SetupExtinguisherWallBracket(ext03Pos, Vector3.right, "Extinguisher03_Bracket");
+            SetupExtinguisherWallBracket(ext03Pos, -Vector3.right, "Extinguisher03_Bracket");
 
             var sc = GameObject.Find("DrillScenario")?.GetComponent<DrillScenario>();
             if (sc != null && sc.scenarios != null && sc.scenarios.Length >= 3)
@@ -7350,6 +7353,97 @@ namespace FireSafety.EditorTools
             }
 
             Debug.Log($"[Setup] ✔ 第 93 轮：电器侧报警点重排 1 处；邻墙统一墙材 {repaint93}；共面冗余停用 {hidden93}。");
+        }
+
+        // ================================================================
+        // 第 94 轮：茶水间火源确认到电器台面 / 四台灭火器外观统一 / 工位桌补腿消悬浮 /
+        // 隔断竖框收回墙内 / 出口指示牌外移不穿墙。
+        // ================================================================
+        static void SetupRound94()
+        {
+            // ① 四台灭火器瓶身统一为同一标准红（NFTC 101 灭火器外观一致，便于识别）；
+            //    保留压把 / 保险销 / 喷嘴不变。
+            var bodyRed = EnsureSetupMaterial("Assets/Materials/Extinguisher04_Red.mat",
+                new Color(0.72f, 0.06f, 0.06f), 0.25f);
+            var extNames = new[] { "Extinguisher01", "Extinguisher02", "Extinguisher03", "Extinguisher04" };
+            foreach (var en in extNames)
+            {
+                var ext = FindTransformExact(en);
+                if (ext == null) continue;
+                foreach (var r in ext.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    string matName = r.sharedMaterial == null ? "" : r.sharedMaterial.name;
+                    // 瓶身（FBX Fire_Extinguisher 网格 / 旧版 Fire Extinguisher 材质）统一套标准红；
+                    // 压把 Handle、保险销 Pin、喷嘴 Nozzle 保持原色。
+                    bool isBody = matName == "Fire Extinguisher" || matName.StartsWith("Fire_Extinguisher")
+                        || r.name.Contains("Body") || r.name == ext.name;
+                    if (!isBody) continue;
+                    r.sharedMaterial = bodyRed;
+                }
+            }
+
+            // ② 工位桌 / 茶几补四条腿，消除台面悬浮（R64 只建了台面板，桌腿未建模）。
+            var legMat = EnsureSetupMaterial("Assets/Materials/OfficeDeskMat.mat",
+                new Color(0.36f, 0.26f, 0.18f), 0.10f);
+            var desks = new (string name, float cx, float cz, float topY, float sx, float sz)[]
+            {
+                ("WingNDesk_1", -4.75f, 6.60f, 0.40f, 1.60f, 0.80f),
+                ("WingNDesk_3", 4.75f, 6.60f, 0.40f, 1.60f, 0.80f),
+            };
+            foreach (var d in desks)
+            {
+                var desk = FindTransformExact(d.name);
+                if (desk == null) continue;
+                // 先清掉上一轮可能遗留的旧腿（局部坐标口径不同），再按新口径重建。
+                var oldLegs = new List<Transform>();
+                foreach (Transform c in desk)
+                    if (c.name.StartsWith(d.name + "_Leg")) oldLegs.Add(c);
+                if (desk.parent != null)
+                    foreach (Transform c in desk.parent)
+                        if (c.name.StartsWith(d.name + "_Leg")) oldLegs.Add(c);
+                foreach (var ol in oldLegs) UnityEngine.Object.DestroyImmediate(ol.gameObject);
+                float legH = d.topY - 0.04f; // 台面下沿到地板
+                float insetX = d.sx * 0.5f - 0.10f;
+                float insetZ = d.sz * 0.5f - 0.10f;
+                int leg = 0;
+                var legParent = desk.parent != null ? desk.parent : desk;
+                foreach (var sx in new[] { -1f, 1f })
+                {
+                    foreach (var sz in new[] { -1f, 1f })
+                    {
+                        string legName = d.name + "_Leg" + (++leg);
+                        if (FindTransformExact(legName) != null) continue;
+                        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        go.name = legName;
+                        go.transform.SetParent(legParent, false);
+                        // 台面自身是非均匀缩放（1.60×0.08×0.80），腿不能挂在台面节点下，
+                        // 也不能用 TransformPoint（会被台面缩放压扁）；直接按世界坐标独立摆放。
+                        go.transform.position = new Vector3(
+                            desk.position.x + sx * insetX, legH * 0.5f,
+                            desk.position.z + sz * insetZ);
+                        go.transform.localRotation = Quaternion.identity;
+                        go.transform.localScale = new Vector3(0.08f, legH, 0.08f);
+                        var col = go.GetComponent<Collider>();
+                        if (col != null) UnityEngine.Object.DestroyImmediate(col);
+                        var mr = go.GetComponent<MeshRenderer>();
+                        if (mr != null) mr.sharedMaterial = legMat;
+                    }
+                }
+            }
+
+            // ③ R82 隔断门右竖框收回东墙内面以内（原中心 x7.35、越出东墙 7.26 形成穿墙；
+            //    同时内移到 x6.95，与东墙大面错开 x 平面，避免共面 Z-fighting）。
+            var divRight = FindTransformExact("R82DividerJambRight");
+            if (divRight != null)
+            {
+                var p = divRight.localPosition;
+                p.x = 6.95f;
+                p.z = 4.03f; // 与 R93 外挑口径一致
+                divRight.localPosition = p;
+            }
+
+            Debug.Log("[Setup] ✔ 第 94 轮：灭火器瓶身统一；工位桌/茶几补腿；隔断右竖框收回墙内。");
         }
 
         static void AddPointLight(Transform parent, string lightName, Color color,

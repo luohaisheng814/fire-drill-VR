@@ -331,8 +331,9 @@ namespace FireSafety
             sign.transform.SetParent(transform, false);
             if (reuse)
             {
-                // 真实门在 z≈0 的墙面上，牌子朝玩家一侧（+Z）偏出 0.12 米，避免与墙面重叠
-                sign.transform.localPosition = new Vector3(0f, signHeight, 0.12f);
+                // 第 94 轮：牌子朝玩家一侧（+Z）偏出 0.20 米，板面与文字都不压进墙面；
+                // 原 0.12 m 偏移在厚墙/门框处会让指示牌文字半穿墙体。
+                sign.transform.localPosition = new Vector3(0f, signHeight, 0.20f);
             }
             else
             {

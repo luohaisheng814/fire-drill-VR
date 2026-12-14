@@ -141,6 +141,7 @@ namespace FireSafety.EditorTools
             TestRound92Changes();
             Debug.Log("[TEST] 第93轮 电器侧报警点重排 / 邻墙墙色统一 / 共面冗余闪烁消除 / 茶水灭火器距离回归");
             TestRound93Changes();
+            TestRound94Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -5942,13 +5943,111 @@ namespace FireSafety.EditorTools
             }
             Check("第93轮：北翼无活跃共面冗余墙（无 Z-fighting 闪烁）", !coplanar93);
 
-            // ⑤ 回归：茶水间灭火器仍在火源 3.5 m 内（不被本次重排带偏）。
+            // ⑤ 回归：茶水间灭火器仍在火源 3.5 m 内（R94 火源迁到东侧电器台面后复测）。
             var ext0393 = FindTr93("Extinguisher03");
             if (ext0393 != null)
             {
-                var d93 = Vector3.Distance(ext0393.position, new Vector3(-3.20f, 1.06f, 8.60f));
+                var d93 = Vector3.Distance(ext0393.position, new Vector3(6.44f, 1.30f, 8.20f));
                 Check("第93轮：茶水间灭火器仍在火源 3.5 m 内", d93 <= 3.50f, $"d={d93:0.00}");
             }
+        }
+
+        static void TestRound94Changes()
+        {
+            Transform FindTr94(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+
+            // ① 茶水间火源确认在东侧电器台面（微波炉/饮水机）上方。
+            var fire94 = FindTr94("PantryFire");
+            Check("第94轮：茶水间火源在位", fire94 != null);
+            if (fire94 != null)
+            {
+                var df = Vector3.Distance(fire94.position, new Vector3(6.44f, 1.30f, 8.20f));
+                Check("第94轮：火源落在东侧电器台面上方", df <= 0.25f, $"d={df:0.00}");
+            }
+
+            // ② 灭火器 03 就近挂东墙，距火 ≤3.5 m（NFTC 101 步行距离口径）。
+            var ext03 = FindTr94("Extinguisher03");
+            Check("第94轮：灭火器03在位", ext03 != null);
+            if (ext03 != null)
+            {
+                // 只取瓶身渲染器；SprayVFX 空包围盒在原点会污染整瓶包围盒中心。
+                Renderer body03 = null;
+                foreach (var r in ext03.GetComponentsInChildren<Renderer>(true))
+                    if (r != null && r.name == ext03.name) body03 = r;
+                var b03 = body03 != null ? body03.bounds : Round84Bounds85(ext03);
+                Check("第94轮：灭火器03挂东墙（x>6.6，z 5.5~6.4）",
+                    b03.center.x > 6.6f && b03.center.z >= 5.5f && b03.center.z <= 6.4f,
+                    $"x={b03.center.x:0.00} z={b03.center.z:0.00}");
+                var d03 = Vector3.Distance(ext03.position, new Vector3(6.44f, 1.30f, 8.20f));
+                Check("第94轮：灭火器03距火源 ≤3.5 m", d03 <= 3.50f, $"d={d03:0.00}");
+            }
+
+            // ③ 四台灭火器瓶身统一标准红（无 FBX 灰/白瓶身残留）。
+            var extNames94 = new[] { "Extinguisher01", "Extinguisher02", "Extinguisher03", "Extinguisher04" };
+            bool bodyUniform94 = true;
+            string bodyDetail94 = "";
+            foreach (var en in extNames94)
+            {
+                var ext = FindTr94(en);
+                if (ext == null) { bodyUniform94 = false; bodyDetail94 = en + " missing"; continue; }
+                foreach (var r in ext.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    string mn = r.sharedMaterial == null ? "" : r.sharedMaterial.name;
+                    bool body = mn == "Fire Extinguisher" || mn.StartsWith("Fire_Extinguisher")
+                        || r.name.Contains("Body") || r.name == en;
+                    if (!body) continue;
+                    var c = r.sharedMaterial == null ? Color.black : r.sharedMaterial.color;
+                    bool red = r.sharedMaterial != null && (r.sharedMaterial.name == "Extinguisher04_Red"
+                        || (Mathf.Abs(c.r - 0.72f) < 0.08f && c.g < 0.18f && c.b < 0.18f));
+                    if (!red) { bodyUniform94 = false; bodyDetail94 = en + "/" + mn; }
+                }
+            }
+            Check("第94轮：四台灭火器瓶身统一标准红", bodyUniform94, bodyDetail94);
+
+            // ④ 工位桌补腿，台面不悬浮（四条腿触地，min.y ≤0.03）。
+            foreach (var dn in new[] { "WingNDesk_1", "WingNDesk_3" })
+            {
+                var desk = FindTr94(dn);
+                Check("第94轮：" + dn + " 在位", desk != null);
+                if (desk == null) continue;
+                var host = desk.parent != null ? desk.parent : desk;
+                int legs = 0;
+                bool legsTouchFloor = true;
+                foreach (Transform c in host)
+                {
+                    if (!c.name.StartsWith(dn + "_Leg")) continue;
+                    var lb = Round84Bounds85(c);
+                    if (lb.size.magnitude > 0.05f) { legs++; if (lb.min.y > 0.03f) legsTouchFloor = false; }
+                }
+                Check("第94轮：" + dn + " 四条腿触地", legs >= 4 && legsTouchFloor,
+                    $"legs={legs}");
+            }
+
+            // ⑤ 隔断右竖框收回东墙内面以内（不穿墙）。
+            var jambR94 = FindTr94("R82DividerJambRight");
+            Check("第94轮：隔断右竖框在位", jambR94 != null);
+            if (jambR94 != null)
+            {
+                var bj = Round84Bounds85(jambR94);
+                Check("第94轮：隔断右竖框不越出东墙（max.x≤7.24）", bj.max.x <= 7.24f, $"maxX={bj.max.x:0.00}");
+            }
+
+            // ⑥ 回归：报警点 7 处、灭火器 4 台。
+            var alarms94 = UnityEngine.Object.FindObjectsByType<AlarmCallButton>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第94轮：报警点总数回归 7 处", alarms94.Length == 7, $"n={alarms94.Length}");
+            var exts94 = UnityEngine.Object.FindObjectsByType<Extinguisher>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Check("第94轮：灭火器总数回归 4 台", exts94.Length == 4, $"n={exts94.Length}");
         }
 
         static Bounds Round84Bounds85(Transform tr)
