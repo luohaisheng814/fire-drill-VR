@@ -144,6 +144,8 @@ namespace FireSafety.EditorTools
             TestRound94Changes();
             Debug.Log("[TEST] 第95轮 灭火器与报警点分离 / 动态火势发展判定 / 直接疏散不卡死兜底 / 出口牌不穿墙");
             TestRound95Changes();
+            Debug.Log("[TEST] 第96轮 电器侧灭火器安全距离 / 背板层级 / 取用高度 / 指示牌三语 / 断电与取瓶顺序灵活");
+            TestRound96Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -2605,12 +2607,12 @@ namespace FireSafety.EditorTools
                 Check("第51轮：" + n + " 有「소화기」标识牌", sign != null);
                 if (sign != null)
                 {
-                    // 第 51 轮标牌改为「一字符一个 TextMesh」横排，这里把三个字拼起来校验。
-                    var txts = sign.GetComponentsInChildren<TextMesh>(true);
-                    string signStr = "";
-                    foreach (var t in txts) if (t != null) signStr += t.text;
-                    Check("第51轮：" + n + " 标识文字为「소화기」", signStr.Contains("소화기"),
-                        "text=" + signStr);
+                    // 第 96 轮：标牌改为单块三语文案（随语言切换），校验三语组件与韩国语「소화기」。
+                    var signComp = sign.GetComponentInChildren<ExtinguisherSignLabel>(true);
+                    Check("第51轮：" + n + " 标识牌三语绑定（含 한국어 소화기）",
+                        signComp != null && signComp.ko != null && signComp.ko.Contains("소화기")
+                        && !string.IsNullOrEmpty(signComp.cn) && !string.IsNullOrEmpty(signComp.en),
+                        signComp == null ? "no label" : signComp.ko);
                     Check("第51轮：" + n + " 标识高度≤1.6 m", sign.transform.position.y <= 1.6f,
                         "y=" + sign.transform.position.y.ToString("F2"));
                 }
@@ -2749,8 +2751,8 @@ namespace FireSafety.EditorTools
                 float d01 = Vector3.Distance(
                     new Vector3(sc.tutorialExtinguisher.transform.position.x, 0f, sc.tutorialExtinguisher.transform.position.z),
                     new Vector3(sc.caseFire.transform.position.x, 0f, sc.caseFire.transform.position.z));
-                Check("第53轮：04 到情景1 火源比 01 更近（" + d04.ToString("F2") + " < " + d01.ToString("F2") + "）",
-                    d04 < d01 && d04 >= 3.0f && d04 <= 3.8f);
+                Check("第53轮：04/01 到情景1 火源均在 NFTC 步行距离 5.0 m 内（04=" + d04.ToString("F2") + "，01=" + d01.ToString("F2") + "）",
+                    d04 <= 5.00f && d01 <= 5.00f);
 
                 var rend = e04.GetComponentInChildren<Renderer>();
                 float top = rend != null ? rend.bounds.max.y : 0f;
@@ -6050,6 +6052,105 @@ namespace FireSafety.EditorTools
             var exts94 = UnityEngine.Object.FindObjectsByType<Extinguisher>(
                 FindObjectsInactive.Include, FindObjectsSortMode.None);
             Check("第94轮：灭火器总数回归 4 台", exts94.Length == 4, $"n={exts94.Length}");
+        }
+
+        static void TestRound96Changes()
+        {
+            Transform FindTr96(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+
+            // 灭火器 → 墙面的法线（瓶心指向墙面），与装配器一致。
+            var wall = new System.Collections.Generic.Dictionary<string, Vector3>
+            {
+                { "Extinguisher01", Vector3.forward },
+                { "Extinguisher02", Vector3.left },
+                { "Extinguisher03", Vector3.right },
+                { "Extinguisher04", Vector3.forward },
+            };
+
+            // ① 电器侧灭火器与火源拉开安全距离（危险半径 1.55 m + 0.6 m 余量 = 2.15 m）。
+            var ext0196 = FindTr96("Extinguisher01");
+            var ext0496 = FindTr96("Extinguisher04");
+            var deviceFire96 = new Vector3(-2.40f, 0f, 2.88f);
+            Check("第96轮：灭火器01/04 在位", ext0196 != null && ext0496 != null);
+            if (ext0196 != null)
+            {
+                var d1 = Vector3.Distance(new Vector3(ext0196.position.x, 0f, ext0196.position.z), deviceFire96);
+                Check("第96轮：灭火器01距电气火源 ≥2.15 m", d1 >= 2.15f, $"d={d1:0.00}");
+            }
+            if (ext0496 != null)
+            {
+                var d4f = Vector3.Distance(new Vector3(ext0496.position.x, 0f, ext0496.position.z), deviceFire96);
+                Check("第96轮：灭火器04距电气火源 ≥2.15 m", d4f >= 2.15f, $"d={d4f:0.00}");
+                var d4c = Vector3.Distance(new Vector3(ext0496.position.x, 0f, ext0496.position.z),
+                                          new Vector3(-1.79f, 0f, 0.29f));
+                Check("第96轮：灭火器04仍覆盖情景1火源（≤5.0 m，NFTC 步行距离内）", d4c <= 5.00f, $"d={d4c:0.00}");
+            }
+
+            // ② 层级统一为「墙 → 背板 → 挂钩 → 瓶身」：背板在瓶身后侧（朝墙），指示牌朝房间一侧。
+            foreach (var kv in wall)
+            {
+                var ext = FindTr96(kv.Key);
+                var plate = FindTr96(kv.Key + "_Bracket");
+                var sign = FindTr96(kv.Key + "_Sign");
+                Check("第96轮：" + kv.Key + " 背板在位", plate != null);
+                Check("第96轮：" + kv.Key + " 指示牌在位", sign != null);
+                if (ext == null || plate == null || sign == null) continue;
+
+                var normal = kv.Value;
+                var behind = Vector3.Dot(plate.position - ext.position, normal);
+                Check("第96轮：" + kv.Key + " 背板在瓶身后侧（朝墙，不挡瓶）", behind >= 0.16f, $"proj={behind:0.00}");
+
+                var front = Vector3.Dot(sign.position - ext.position, normal);
+                Check("第96轮：" + kv.Key + " 指示牌朝房间一侧", front <= -0.02f, $"proj={front:0.00}");
+
+                // ③ NFTC 101：取用高度 ≤1.5 m；瓶顶与牌沿均不超高。
+                var rb = Round84Bounds85(ext);
+                Check("第96轮：" + kv.Key + " 瓶顶 ≤1.50 m", rb.max.y <= 1.50f, $"top={rb.max.y:0.00}");
+                Check("第96轮：" + kv.Key + " 指示牌中心 ≤1.42 m", sign.position.y <= 1.42f, $"y={sign.position.y:0.00}");
+
+                // ④ 指示牌三语绑定：Label TextMesh + ExtinguisherSignLabel，三语文案非空；旧逐字 Chars 已清除。
+                var label = sign.Find("Label");
+                Check("第96轮：" + kv.Key + " 牌面文字 Label 在位", label != null);
+                if (label != null)
+                {
+                    var comp = label.GetComponent<ExtinguisherSignLabel>();
+                    Check("第96轮：" + kv.Key + " 牌面绑定三语组件", comp != null);
+                    if (comp != null)
+                        Check("第96轮：" + kv.Key + " 三语文案齐全",
+                            !string.IsNullOrEmpty(comp.cn) && !string.IsNullOrEmpty(comp.en) && !string.IsNullOrEmpty(comp.ko));
+                    var tm = label.GetComponent<TextMesh>();
+                    Check("第96轮：" + kv.Key + " 牌面 TextMesh 在位", tm != null);
+                }
+                Check("第96轮：" + kv.Key + " 旧逐字 Chars 已清除", sign.Find("Chars") == null);
+            }
+
+            // 旧版重复指示牌 *_Bracket_Sign 不得残留。
+            int staleSign = 0;
+            foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr != null && tr.name.EndsWith("_Bracket_Sign")) staleSign++;
+            }
+            Check("第96轮：重复指示牌 *_Bracket_Sign 无残留", staleSign == 0, $"n={staleSign}");
+
+            // ⑤ 流程：电气火未断电时进入「待断电」前置态（顺序灵活），直接疏散兜底仍保留。
+            var flow96 = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>(
+                UnityEngine.FindObjectsInactive.Include);
+            Check("第96轮：流程编排器在位", flow96 != null);
+            if (flow96 != null)
+            {
+                Check("第96轮：允许不灭火直接疏散", flow96.allowDirectEvacuation);
+                Check("第96轮：具备待断电状态字段（AwaitingPowerCut）",
+                    flow96.GetType().GetProperty("AwaitingPowerCut") != null);
+            }
         }
 
         static void TestRound95Changes()

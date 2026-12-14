@@ -1254,11 +1254,12 @@ namespace FireSafety.EditorTools
         }
 
         /// <summary>
-        /// 灭火器墙面挂钩板：背板 + 挂钩横杆两块装饰，让「灭火器贴墙」在画面上真实成立。
-        /// wallNormal：从瓶心指向墙面的方向（+Z / -Z / -X 等）。
+        /// 灭火器墙面挂钩板：背板 + 挂钩横杆 + 上方三语指示牌，让「灭火器贴墙」在画面上真实成立。
+        /// 层级固定为：墙 → 背板 → 挂钩 → 瓶身；指示牌在瓶体上方、朝房间一侧，牌面文字随语言切换。
+        /// wallNormal：从瓶心指向墙面的方向（+Z / -Z / -X / +X 等）。
         /// </summary>
         static void SetupExtinguisherWallBracket(Vector3 bottlePos, Vector3 wallNormal, string name,
-            float plateOffset = 0.30f, float hookOffset = 0.20f)
+            float plateOffset = 0.24f, float hookOffset = 0.16f)
         {
             var root = GameObject.Find("ExtinguisherBrackets");
             if (root == null) root = new GameObject("ExtinguisherBrackets");
@@ -1275,7 +1276,15 @@ namespace FireSafety.EditorTools
             // 第 51 轮：瓶体从 0.46 m 抬到 0.82 m；挂板/挂钩同步抬高，保持“瓶底落在挂钩上”。
             float lift = bottlePos.y - 0.46f;
 
-            // 背板（贴墙）
+            // 清理旧版重复指示牌（*_Bracket_Sign 为历史遗留，只保留 *_Sign）。
+            for (int i = root.transform.childCount - 1; i >= 0; i--)
+            {
+                var child = root.transform.GetChild(i);
+                if (child.name.EndsWith("_Bracket_Sign"))
+                    UnityEngine.Object.DestroyImmediate(child.gameObject, true);
+            }
+
+            // 背板（贴墙，在瓶身后侧，不挡瓶身）
             Transform plate = root.transform.Find(name);
             if (plate == null)
             {
@@ -1292,7 +1301,7 @@ namespace FireSafety.EditorTools
             var mr = plate.GetComponent<MeshRenderer>();
             if (mr != null) { mr.sharedMaterial = plateMat; mr.shadowCastingMode = ShadowCastingMode.On; }
 
-            // 挂钩横杆（托住瓶身提把）
+            // 挂钩横杆（托住瓶身提把，位于背板与瓶身之间）
             Transform hook = root.transform.Find(name + "_Hook");
             if (hook == null)
             {
@@ -1309,8 +1318,8 @@ namespace FireSafety.EditorTools
             var hmr = hook.GetComponent<MeshRenderer>();
             if (hmr != null) { hmr.sharedMaterial = plateMat; hmr.shadowCastingMode = ShadowCastingMode.On; }
 
-            // 第 51 轮：NFTC 101 要求「소화기」标识放在容易看见的位置。
-            // 红底白字小牌挂在瓶体正上方，不挡瓶身，也不超出 1.5 m 的可取用范围太多。
+            // NFTC 101：灭火器取用高度距地板 ≤1.5 m；瓶体中心 0.75 m、瓶顶约 1.49 m，
+            // 指示牌上沿不超过 1.5 m 太多；牌面朝房间一侧，文字随所选语言三语切换。
             string signName = name.EndsWith("_Bracket") ? name.Substring(0, name.Length - "_Bracket".Length) + "_Sign" : name + "_Sign";
             Transform sign = root.transform.Find(signName);
             if (sign == null)
@@ -1322,51 +1331,65 @@ namespace FireSafety.EditorTools
                 var c = go.GetComponent<Collider>();
                 if (c != null) UnityEngine.Object.DestroyImmediate(c);
             }
-            sign.position = new Vector3(bottlePos.x, 1.46f, bottlePos.z) + wallNormal * 0.035f;
-            sign.rotation = Quaternion.LookRotation(wallNormal, Vector3.up);
-            sign.localScale = new Vector3(0.42f, 0.26f, 0.025f);
+            sign.position = new Vector3(bottlePos.x, 1.34f, bottlePos.z) - wallNormal * 0.045f;
+            sign.rotation = Quaternion.LookRotation(-wallNormal, Vector3.up);
+            sign.localScale = new Vector3(0.46f, 0.24f, 0.025f);
             var smr = sign.GetComponent<MeshRenderer>();
             if (smr != null) { smr.sharedMaterial = signMat; smr.shadowCastingMode = ShadowCastingMode.Off; }
 
-            // 旧版整串 TextMesh 在窄牌上会逐字换行成竖排；改为「一字符一个 TextMesh」横排，
-            // 保证韩国现场标识「소화기」从左到右可读。
+            // 清掉旧版逐字 Chars / 旧 Text，统一为单块三语文案。
+            var oldChars = sign.Find("Chars");
+            if (oldChars != null) UnityEngine.Object.DestroyImmediate(oldChars.gameObject, true);
             var oldText = sign.Find("Text");
-            if (oldText != null) UnityEngine.Object.DestroyImmediate(oldText.gameObject);
-            Transform chars = sign.Find("Chars");
-            if (chars == null)
+            if (oldText != null) UnityEngine.Object.DestroyImmediate(oldText.gameObject, true);
+
+            // 牌面文字（三语绑定，语言切换时自动刷新）
+            Transform label = sign.Find("Label");
+            if (label == null)
             {
-                var go = new GameObject("Chars");
-                chars = go.transform;
-                chars.SetParent(sign, false);
+                var go = new GameObject("Label");
+                label = go.transform;
+                label.SetParent(sign, false);
             }
-            chars.localPosition = new Vector3(0f, 0f, 0.52f);
-            chars.localRotation = Quaternion.identity;
-            chars.localScale = new Vector3(1f / 0.42f, 1f / 0.26f, 1f);
-            string[] glyphs = { "소", "화", "기" };
-            for (int i = 0; i < glyphs.Length; i++)
+            label.localPosition = new Vector3(0f, 0.02f, 0.014f);
+            label.localRotation = Quaternion.identity;
+            // 牌面朝向房间一侧（-wallNormal）时，LookRotation 会把局部 +X 翻到世界 -X，
+            // 文字被左右镜像；这里把标签 X 向负缩放，把阅读顺序校正回观察者视角。
+            label.localScale = new Vector3(-1f / 0.46f, 1f / 0.24f, 1f);
+            var tm = label.GetComponent<TextMesh>();
+            if (tm == null) tm = label.gameObject.AddComponent<TextMesh>();
+            tm.fontSize = 58;
+            tm.characterSize = 0.016f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = new Color(0.98f, 0.97f, 0.92f);
+            var labelComp = label.GetComponent<ExtinguisherSignLabel>() ?? label.gameObject.AddComponent<ExtinguisherSignLabel>();
+            labelComp.Apply("灭火器", "Extinguisher", "소화기");
+
+            // 向下箭头：牌底小三角，指向下方瓶身。
+            Transform arrow = sign.Find("Arrow");
+            if (arrow == null)
             {
-                string cn = "Char" + i;
-                Transform ct = chars.Find(cn);
-                if (ct == null)
-                {
-                    var go = new GameObject(cn);
-                    ct = go.transform;
-                    ct.SetParent(chars, false);
-                }
-                ct.localPosition = new Vector3((i - 1) * 0.092f, 0f, 0f);
-                ct.localRotation = Quaternion.identity;
-                ct.localScale = Vector3.one;
-                var tm = ct.GetComponent<TextMesh>();
-                if (tm == null) tm = ct.gameObject.AddComponent<TextMesh>();
-                tm.text = glyphs[i];
-                tm.font = UIFont.Resolve();
-                tm.fontSize = 78;
-                tm.characterSize = 0.0065f;
-                tm.anchor = TextAnchor.MiddleCenter;
-                tm.alignment = TextAlignment.Center;
-                tm.color = new Color(0.98f, 0.97f, 0.92f);
-                var tr = ct.GetComponent<MeshRenderer>();
-                if (tr != null && tm.font != null) tr.sharedMaterial = tm.font.material;
+                var go = new GameObject("Arrow");
+                arrow = go.transform;
+                arrow.SetParent(sign, false);
+            }
+            arrow.localPosition = new Vector3(0f, -0.105f, 0.014f);
+            arrow.localRotation = Quaternion.identity;
+            arrow.localScale = new Vector3(1f / 0.46f, 1f / 0.24f, 1f);
+            var atm = arrow.GetComponent<TextMesh>();
+            if (atm == null) atm = arrow.gameObject.AddComponent<TextMesh>();
+            atm.text = "▼";
+            atm.font = UIFont.Resolve();
+            atm.fontSize = 40;
+            atm.characterSize = 0.012f;
+            atm.anchor = TextAnchor.MiddleCenter;
+            atm.alignment = TextAlignment.Center;
+            atm.color = new Color(0.98f, 0.97f, 0.92f);
+            if (atm.font != null)
+            {
+                var amr = arrow.GetComponent<MeshRenderer>();
+                if (amr != null) amr.sharedMaterial = atm.font.material;
             }
         }
 
@@ -1570,10 +1593,10 @@ namespace FireSafety.EditorTools
             // 本办公室约 13.6×9.8 m，最远点到最近灭火器 7.9 m，按 1:2.5 缩小后≈19.8 m，
             // 正好落在 20 m 上限内；三台分别守住电气区、纸张区、茶水间三个独立隔间。
             // 第 53 轮：大厅情景 1 独立火情再加 1 台 04 号专用瓶，位于北墙中段、废纸桶火源北侧 3.4 m。
-            Vector3 ext01Pos = new Vector3(-4.85f, 0.75f, 3.42f);    // 电气：北墙西段（顶沿≤1.5 m）
+            Vector3 ext01Pos = new Vector3(-4.85f, 0.75f, 3.42f);    // 电气：北墙西段净空段（距电气火源 2.51 m，处于 2.15~3.5 m 就近带；瓶顶≤1.5 m）
             Vector3 ext02Pos = new Vector3(-6.26f, 0.75f, -1.55f);   // 纸张：西墙柜旁净空（火西移后距火源约 3.17 米）
             Vector3 ext03Pos = new Vector3(1.80f, 0.75f, 8.70f);    // 第65轮：新区茶水间隔断旁（K급 湿化学瓶）
-            Vector3 ext04Pos = new Vector3(-1.62f, 0.75f, 3.42f);    // 情景 1：大厅北墙中段，独立于 01/02/03
+            Vector3 ext04Pos = new Vector3(1.55f, 0.75f, 3.42f);    // 情景 1：北墙东段；避开分隔门洞 approach，与电气火源拉开安全距离，独立于 01/02/03
 
             // ---------------- 出生点：每套情景 3 个候选（随机取一个，尽量避开上一次） ----------------
             var spawnRoot = GameObject.Find("DrillSpawnPoints");
@@ -3524,6 +3547,9 @@ namespace FireSafety.EditorTools
             // 压把（按下压把 → 喷射）+ 粒子喷射效果
             SetupHandleAndSpray(root, ext, nozzle, sfx, leftHand, rightHand);
 
+            // 保险销兜底：个别瓶体（如 04）若首遍未挂上保险销，这里补装并反填引用。
+            if (ext.pin == null) SetupSafetyPin(root, ext, leftHand, rightHand);
+
             // 第 28 轮：灭火剂类型（CO₂ / ABC 干粉 / 水基）+ 瓶身上方的类型标签
             SetupExtinguisherKind(root, ext);
 
@@ -3681,6 +3707,11 @@ namespace FireSafety.EditorTools
         static void SetupSafetyPin(GameObject root, Extinguisher ext, Transform leftHand, Transform rightHand)
         {
             var pinT = root.transform.Find("SafetyPin");
+            if (pinT == null)
+            {
+                var existing = root.GetComponentInChildren<SafetyPin>(true);
+                if (existing != null) pinT = existing.transform;
+            }
             if (pinT == null)
             {
                 var pinGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -5467,7 +5498,8 @@ namespace FireSafety.EditorTools
                 pantryPoint.transform.position = new Vector3(4.55f, 0.02f, 8.20f);
 
             // 03 号灭火器就近挂东墙（NFTC 101：步行距离 ≤20 m、取用高度 ≤1.5 m、前方净空；
-            // 距火源 2.15~3.6 m（超出危险半径 +0.6 m 安全余量），避开台面 B/C 家具碰撞体；东墙内面 x≈7.06，墙内法线指向房间为 -X）。
+            // 距火源 2.15~3.6 m（超出危险半径 +0.6 m 安全余量），避开台面 B/C 家具碰撞体；东墙内面 x≈7.06，
+            // 墙内法线指向房间为 -X，故「瓶心指向墙面」的 wallNormal 取 +X（背板在瓶身后侧朝墙）。
             // 第 95 轮：灭火器与东墙报警点沿墙分开 ≥1.5 m（瓶近电器台面，报警点靠隔断门一侧）。
             var ext03Pos = new Vector3(6.92f, 0.75f, 6.05f);
             var ext03 = GameObject.Find("Extinguisher03");
@@ -5476,7 +5508,7 @@ namespace FireSafety.EditorTools
                 ext03.transform.position = ext03Pos;
                 ext03.transform.rotation = Quaternion.identity;
             }
-            SetupExtinguisherWallBracket(ext03Pos, -Vector3.right, "Extinguisher03_Bracket");
+            SetupExtinguisherWallBracket(ext03Pos, Vector3.right, "Extinguisher03_Bracket");
 
             var sc = GameObject.Find("DrillScenario")?.GetComponent<DrillScenario>();
             if (sc != null && sc.scenarios != null && sc.scenarios.Length >= 3)

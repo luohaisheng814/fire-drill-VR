@@ -102,6 +102,9 @@ namespace FireSafety
         public string LastAssessment { get; private set; } = "";
         public bool CanAttemptInitial { get; private set; }
 
+        /// <summary>第 96 轮：电气火尚未断电、负责人仍可先待命/先取瓶待命（断电后再喷），顺序不强制。</summary>
+        public bool AwaitingPowerCut { get; private set; }
+
         /// <summary>本次演练随机分配到的身份。</summary>
         public DrillRole AssignedRole { get; private set; } = DrillRole.Employee;
         /// <summary>普通员工只能走 B（立即疏散）；初期应对负责人满足全部条件时才可走 A。</summary>
@@ -157,6 +160,7 @@ namespace FireSafety
         float _lastProgressAt = -1f;
         bool _discoveredToast, _alertedToast, _assessed, _assessedToast, _evacuated, _evacuateToast, _reportToast;
         bool _idleEvacToast;
+        bool _preCutToast;
 
         [Header("⑤ 不卡死兜底（第 95 轮）")]
         [Tooltip("初期处置阶段，负责人断电后一直未拿灭火器、也未喷射，超过该秒数后提示可直接撤离（不强制拿瓶）")]
@@ -267,14 +271,23 @@ namespace FireSafety
 
             if (CurrentStage == Stage.Assessed)
             {
-                CurrentStage = CanAttemptInitial ? Stage.Extinguishing : Stage.Evacuating;
                 if (CanAttemptInitial)
                 {
+                    CurrentStage = Stage.Extinguishing;
                     _attackStart = Time.time;
                     Log("④ 判定：可尝试初期灭火（也可以选择直接疏散）");
                 }
+                else if (AwaitingPowerCut)
+                {
+                    // 第 96 轮：电气火尚未断电 —— 停在处置前置态等待断电/取瓶待命；
+                    // 断电与拿瓶顺序不强制：先断电再取瓶，或先取瓶待命、断电后再喷，都允许。
+                    CurrentStage = Stage.Extinguishing;
+                    _attackStart = Time.time;
+                    Log("④ 判定：电气火待断电（顺序灵活：可先断电，也可先取瓶待命，断电后再喷射）");
+                }
                 else
                 {
+                    CurrentStage = Stage.Evacuating;
                     Log("④ 判定：不具备初期处置条件 → 优先疏散");
                     BeginEvacuation(DrillLocale.T("评估结论：不具备初期处置条件，立即沿安全出口疏散（同样属于正确应对）。",
                                                   "Assessment: conditions not met — evacuate via the safe exit. This is a correct response too.",
@@ -310,6 +323,18 @@ namespace FireSafety
                                                   "The fire has grown beyond the initial-response window: stop attempting an attack and evacuate via the green exit.",
                                                   "화재가 초기 대응 한계를 넘어 성장: 소화 시도를 멈추고 녹색 비상구로 즉시 대피하세요."), true, false);
                     return;
+                }
+
+                // 第 96 轮：断电前提示 —— 断电/取瓶顺序灵活，不卡死；断电前喷射保持锁定。
+                var scNow = scenario.CurrentScenario;
+                bool needCut = scNow != null && scNow.requirePowerCut && scNow.powerSwitch != null && !scNow.powerSwitch.IsCut;
+                if (needCut && RoleAllowsAttack && !_preCutToast)
+                {
+                    _preCutToast = true;
+                    DrillToast.Show(DrillLocale.T(
+                        "电气火：可先切断总闸再取瓶，也可先取瓶待命；断电完成后再喷射。断电前喷射会被锁定，不要强行喷射。",
+                        "Electrical fire: cut the main switch first, or grab the bottle and stand by; spray only after the power is cut. Spraying before cut-off stays locked.",
+                        "전기 화재: 차단기를 먼저 내리거나 집게를 들고 대기한 뒤, 전원 차단 후 분사하세요. 차단 전 분사는 잠깁니다."), null, 6f);
                 }
 
                 if (ext != null && ext.IsSpraying)
@@ -428,6 +453,9 @@ namespace FireSafety
             bool stillIncipient = fire == null || !fire.IsDeveloped;
 
             // 第 95 轮：火势已发展（起火超过初期处置窗口）→ 不具备初期处置条件，直接疏散。
+            // 第 96 轮：电气火未断电时不直接判疏散 —— 先进入「待断电」前置态，断电与拿瓶顺序灵活。
+            AwaitingPowerCut = RoleAllowsAttack && fireAlive && nearEnough && stillIncipient
+                && sc != null && sc.requirePowerCut && !powerOk;
             CanAttemptInitial = fireAlive && nearEnough && RoleAllowsAttack && stillIncipient && powerOk;
             if (!RoleAllowsAttack)
             {
@@ -447,20 +475,20 @@ namespace FireSafety
             else
             {
                 LastAssessment = CanAttemptInitial
-                    ? (powerOk
-                        ? DrillLocale.T("火势处于初期、灭火器在 " + dist.ToString("F1") + " 米内、视野清楚、身后有退路 → 可以尝试初期灭火（A）；也可以选择直接疏散（B）。",
-                                        "Incipient fire, extinguisher within " + dist.ToString("F1") + " m, clear view, escape route behind → initial attack allowed (A); evacuating directly (B) is also valid.",
-                                        "초기 화재, 소화기 " + dist.ToString("F1") + " m 이내, 시야 확보, 뒤쪽 도주로 확보 → 초기 소화 가능(A); 바로 대피(B)도 가능합니다.")
-                        : DrillLocale.T("火势处于初期、灭火器在 " + dist.ToString("F1") + " 米内 → 可以尝试，但电气火必须先断电。",
-                                        "Incipient fire, extinguisher within " + dist.ToString("F1") + " m — allowed, but cut the power first for electrical fires.",
-                                        "초기 화재, 소화기 " + dist.ToString("F1") + " m 이내 → 가능하나 전기 화재는 전원 차단이 먼저."))
-                    : stillIncipient
-                        ? DrillLocale.T("不具备初期处置条件（火势规模 / 器材距离 / 视野）→ 优先疏散（B），不要尝试灭火。",
-                                        "Conditions not met (fire size / equipment distance / visibility) → evacuate (B); do not attempt an attack.",
-                                        "초기 대응 조건 미충족(화재 규모/장비 거리/시야) → 대피 우선(B), 소화 시도 금지.")
-                        : DrillLocale.T("火势已发展、超出初期处置窗口 → 不要再尝试灭火，直接沿安全出口疏散（B）。",
-                                        "The fire has grown beyond the initial-response window — do not attempt an attack; evacuate directly via the safe exit (B).",
-                                        "화재가 초기 대응 한계를 넘어 성장 → 소화 시도 금지, 안전 출구로 바로 대피(B).");
+                    ? DrillLocale.T("火势处于初期、灭火器在 " + dist.ToString("F1") + " 米内、视野清楚、身后有退路 → 可以尝试初期灭火（A）；也可以选择直接疏散（B）。",
+                                    "Incipient fire, extinguisher within " + dist.ToString("F1") + " m, clear view, escape route behind → initial attack allowed (A); evacuating directly (B) is also valid.",
+                                    "초기 화재, 소화기 " + dist.ToString("F1") + " m 이내, 시야 확보, 뒤쪽 도주로 확보 → 초기 소화 가능(A); 바로 대피(B)도 가능합니다.")
+                    : AwaitingPowerCut
+                        ? DrillLocale.T("火势处于初期、灭火器在 " + dist.ToString("F1") + " 米内 → 可初期处置，但电气火必须先断电。顺序不强制：先断电再取瓶，或先取瓶待命、断电后再喷均可；断电前喷射会被锁定。",
+                                        "Incipient fire, extinguisher within " + dist.ToString("F1") + " m — attack allowed, but cut power first for electrical fires. Order is flexible: cut power then grab the bottle, or grab it and wait; spraying before the power is cut stays locked.",
+                                        "초기 화재, 소화기 " + dist.ToString("F1") + " m 이내 → 대응 가능하나 전기 화재는 전원 차단 필요. 순서는 자유: 전원 차단 후 집게, 또는 집게 대기 후 차단 후 분사 모두 가능; 차단 전 분사는 잠깁니다.")
+                        : stillIncipient
+                            ? DrillLocale.T("不具备初期处置条件（火势规模 / 器材距离 / 视野）→ 优先疏散（B），不要尝试灭火。",
+                                            "Conditions not met (fire size / equipment distance / visibility) → evacuate (B); do not attempt an attack.",
+                                            "초기 대응 조건 미충족(화재 규모/장비 거리/시야) → 대피 우선(B), 소화 시도 금지.")
+                            : DrillLocale.T("火势已发展、超出初期处置窗口 → 不要再尝试灭火，直接沿安全出口疏散（B）。",
+                                            "The fire has grown beyond the initial-response window — do not attempt an attack; evacuate directly via the safe exit (B).",
+                                            "화재가 초기 대응 한계를 넘어 성장 → 소화 시도 금지, 안전 출구로 바로 대피(B).");
             }
 
             if (!_assessedToast)
