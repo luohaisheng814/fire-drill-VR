@@ -53,7 +53,9 @@ namespace FireSafety
             Instance = this;
             // 第 73 轮：重开演练时选择「重新选择语言」会置位 ReopenLanguagePanel，
             // 本次运行即使已经弹过语言页，也要重新拦住开始界面；进入后立刻消费清零。
-            bool forceShow = RestartFlow.ReopenLanguagePanel;
+            // 第 97 轮：除明确选择「维持现有语言」（KeepCurrentLanguage=true）外，
+            // 每次进入场景都必须重新选择语言，不沿用上次记忆。
+            bool forceShow = RestartFlow.ReopenLanguagePanel || !RestartFlow.KeepCurrentLanguage;
             RestartFlow.ReopenLanguagePanel = false;
             if (showOnlyOncePerRun && _shownThisRun && !forceShow) return;
             _shownThisRun = true;

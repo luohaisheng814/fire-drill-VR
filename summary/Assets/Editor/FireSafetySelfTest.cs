@@ -146,6 +146,8 @@ namespace FireSafety.EditorTools
             TestRound95Changes();
             Debug.Log("[TEST] 第96轮 电器侧灭火器安全距离 / 背板层级 / 取用高度 / 指示牌三语 / 断电与取瓶顺序灵活");
             TestRound96Changes();
+            Debug.Log("[TEST] 第97轮 灭火器多语言可见兜底 / 语言重选闭环 / 先报警门控 / 操作致火势变大即撤");
+            TestRound97Changes();
 
             if (_fail == 0) Debug.Log("[TEST] ==== 全部通过 ====");
             else Debug.LogError("[TEST] ==== 失败项：" + _fail + " ====");
@@ -6150,6 +6152,72 @@ namespace FireSafety.EditorTools
                 Check("第96轮：允许不灭火直接疏散", flow96.allowDirectEvacuation);
                 Check("第96轮：具备待断电状态字段（AwaitingPowerCut）",
                     flow96.GetType().GetProperty("AwaitingPowerCut") != null);
+            }
+        }
+
+        static void TestRound97Changes()
+        {
+            Transform FindTr97(string exact)
+            {
+                foreach (var tr in UnityEngine.Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (tr != null && tr.name == exact) return tr;
+                }
+                return null;
+            }
+
+            // ① 四台灭火器在任何语言下都必须在位、激活、瓶身渲染器开启（第 97 轮英文局茶水间瓶消失兜底）。
+            string[] extNames = { "Extinguisher01", "Extinguisher02", "Extinguisher03", "Extinguisher04" };
+            foreach (var name in extNames)
+            {
+                var ext = FindTr97(name);
+                Check("第97轮：" + name + " 在位", ext != null);
+                if (ext == null) continue;
+                Check("第97轮：" + name + " 对象激活", ext.gameObject.activeSelf && ext.gameObject.activeInHierarchy);
+                bool bodyEnabled = false;
+                foreach (var r in ext.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r is ParticleSystemRenderer) continue;
+                    if (r.name.ToLower().Contains("spray")) continue;
+                    if (r.enabled) bodyEnabled = true;
+                }
+                Check("第97轮：" + name + " 瓶身渲染器开启", bodyEnabled);
+            }
+
+            // ② 茶水间情景（情景 3）绑定的灭火器就是 Extinguisher03，且激活可见。
+            var sc97 = UnityEngine.Object.FindFirstObjectByType<DrillScenario>(
+                UnityEngine.FindObjectsInactive.Include);
+            Check("第97轮：情景编排器在位", sc97 != null);
+            if (sc97 != null && sc97.scenarios != null && sc97.scenarios.Length >= 3)
+            {
+                var pantry = sc97.scenarios[2];
+                Check("第97轮：茶水间情景绑定 Extinguisher03",
+                    pantry.extinguisher != null && pantry.extinguisher.name == "Extinguisher03",
+                    pantry.extinguisher != null ? pantry.extinguisher.name : "null");
+                Check("第97轮：茶水间灭火器激活", pantry.extinguisher != null && pantry.extinguisher.gameObject.activeSelf);
+            }
+
+            // ③ 灭火器可见兜底方法 / 火势发展标记方法 / 语言闭环字段在位。
+            Check("第97轮：情景编排器提供灭火器可见兜底",
+                typeof(DrillScenario).GetMethod("EnsureAllExtinguishersVisible") != null);
+            Check("第97轮：火源提供 MarkDeveloped 直接标记已发展",
+                typeof(FireSource).GetMethod("MarkDeveloped") != null);
+            Check("第97轮：重开流程保留 KeepCurrentLanguage 标记",
+                typeof(RestartFlow).GetField("KeepCurrentLanguage") != null);
+            Check("第97轮：重开流程保留 ReopenLanguagePanel 标记",
+                typeof(RestartFlow).GetField("ReopenLanguagePanel") != null);
+
+            // ④ 流程：先报警（AlarmReported）作为进入处置/疏散分支的前置门控。
+            var flow97 = UnityEngine.Object.FindFirstObjectByType<DrillFlowDirector>(
+                UnityEngine.FindObjectsInactive.Include);
+            Check("第97轮：流程编排器在位", flow97 != null);
+            if (flow97 != null)
+            {
+                Check("第97轮：具备报警完成状态字段（AlarmReported）",
+                    flow97.GetType().GetProperty("AlarmReported") != null);
+                Check("第97轮：已发展火势可触发直接疏散（DangerIncreased 字段）",
+                    flow97.GetType().GetProperty("DangerIncreased") != null);
             }
         }
 

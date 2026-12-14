@@ -454,9 +454,11 @@ namespace FireSafety
 
             // 第 95 轮：火势已发展（起火超过初期处置窗口）→ 不具备初期处置条件，直接疏散。
             // 第 96 轮：电气火未断电时不直接判疏散 —— 先进入「待断电」前置态，断电与拿瓶顺序灵活。
-            AwaitingPowerCut = RoleAllowsAttack && fireAlive && nearEnough && stillIncipient
+            // 第 97 轮：无论身份与火势，第一步必须先按响报警；未报警前不进入任何初期处置分支。
+            bool alarmReady = AlarmReported;
+            AwaitingPowerCut = alarmReady && RoleAllowsAttack && fireAlive && nearEnough && stillIncipient
                 && sc != null && sc.requirePowerCut && !powerOk;
-            CanAttemptInitial = fireAlive && nearEnough && RoleAllowsAttack && stillIncipient && powerOk;
+            CanAttemptInitial = alarmReady && fireAlive && nearEnough && RoleAllowsAttack && stillIncipient && powerOk;
             if (!RoleAllowsAttack)
             {
                 // 第 46 轮：普通员工没有初期处置权限 —— 条件再好也走 B（立即疏散）

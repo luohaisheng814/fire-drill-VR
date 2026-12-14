@@ -196,6 +196,7 @@ namespace FireSafety
             if (Instance != null && Instance != this) { Destroy(this); return; }
             Instance = this;
             Resolve();
+            EnsureAllExtinguishersVisible();
         }
 
         private void Start()
@@ -235,6 +236,29 @@ namespace FireSafety
             {
                 var go = GameObject.Find("XR Origin (Drill)");
                 if (go != null) rigRoot = go.transform;
+            }
+        }
+
+        /// <summary>
+        /// 第 97 轮：兜底保证四台灭火器在任何语言、任何情景下都可见。
+        /// 历史上出现过英文局茶水间灭火器（Extinguisher03）被误隐藏的现象；
+        /// 这里在 Awake 与每次情景切换后强制激活瓶身、开启非喷射渲染器，避免瓶体因父级/情景切换而消失。
+        /// </summary>
+        public void EnsureAllExtinguishersVisible()
+        {
+            var list = allExtinguishers != null && allExtinguishers.Length > 0
+                ? allExtinguishers
+                : FindObjectsByType<Extinguisher>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var ext in list)
+            {
+                if (ext == null) continue;
+                ext.gameObject.SetActive(true);
+                foreach (var r in ext.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r is ParticleSystemRenderer) continue;
+                    if (r.name.ToLower().Contains("spray")) continue;
+                    r.enabled = true;
+                }
             }
         }
 
@@ -486,6 +510,8 @@ namespace FireSafety
                 deviceFire.gameObject.SetActive(true);
                 deviceFire.SetExtinguishLocked(Stage1AttackForbidden || requirePowerCutBeforeExtinguish);
                 deviceFire.IgniteNow();
+                // 第 97 轮：情形 2（火势已发展）开局即标记为已发展，流程判定直接撤离，不再走初期灭火分支。
+                if (operationCase == OperationCase.Developed) deviceFire.MarkDeveloped();
             }
             if (deviceSmoke != null)
             {
@@ -674,6 +700,7 @@ namespace FireSafety
             }
             if (caseSmokeZone != null) caseSmokeZone.Begin();
 
+            EnsureAllExtinguishersVisible();
             Debug.Log("[Drill] 独立情形演练：不加载任何起火情景，caseFire="
                       + (caseFire != null ? caseFire.transform.position.ToString("F2") : "null")
                       + "，专用灭火器=" + (caseExtinguisher != null ? caseExtinguisher.name : "null")
@@ -787,6 +814,7 @@ namespace FireSafety
                 deviceExtinguisher.SetKind(sc.extinguisherKind);
             }
 
+            EnsureAllExtinguishersVisible();
             Debug.Log("[Drill] 情景切换到 " + sc.title + "（" + sc.shortName + "）：起火点="
                       + (sc.fire != null ? sc.fire.transform.position.ToString("F2") : "null")
                       + "，灭火器=" + (sc.extinguisher != null ? sc.extinguisher.name : "null")

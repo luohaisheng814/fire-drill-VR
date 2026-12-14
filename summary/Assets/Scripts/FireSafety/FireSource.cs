@@ -28,6 +28,8 @@ namespace FireSafety
         [Header("动态火势（第 95 轮）")]
         [Tooltip("起火后多少秒内视为初期火势（可尝试初期处置）；超过即判定为火势已发展，不再适合初期灭火")]
         public float incipientSeconds = 25f;
+        [Tooltip("第 97 轮：带电未断电/误用器材持续喷射多少秒后，火势加速发展为不可初期处置（累计喷射量当量）")]
+        public float lockedGrowthSeconds = 10f;
         [Tooltip("是否已由初期火势发展为不可初期处置的火势（由起火时长动态判定）")]
         public bool IsDeveloped { get; private set; }
         /// <summary>自起火起经过的秒数；未点燃为 -1。</summary>
@@ -57,6 +59,10 @@ namespace FireSafety
         private float _baseVolume;
         private float _lastBlockedLog = -999f;
         private float _igniteTime = -1f;
+        private float _lockedSpraySeconds;
+
+        /// <summary>第 97 轮：直接把火势标记为已发展（情形 2 / 火势扩大分支），供流程判定直接撤离。</summary>
+        public void MarkDeveloped() => IsDeveloped = true;
 
         private void Awake()
         {
@@ -104,6 +110,15 @@ namespace FireSafety
             // 电气设备火：未断电前喷射只冒白烟不灭火，并给出「先切断电源」的提示
             if (extinguishLocked)
             {
+                // 第 97 轮：带电（或误用器材）持续喷射不灭火，火势随操作失误加速发展；
+                // 累计喷射当量超过 lockedGrowthSeconds 后判定为已发展，初期处置不再可行，直接撤离。
+                _lockedSpraySeconds += amount;
+                if (!IsDeveloped && _lockedSpraySeconds > lockedGrowthSeconds)
+                {
+                    IsDeveloped = true;
+                    Debug.Log("[FireSource] " + name + " 带电/误用器材持续喷射 "
+                              + _lockedSpraySeconds.ToString("F1") + " → 火势已发展，应直接撤离。");
+                }
                 if (Time.unscaledTime - _lastBlockedLog > 0.8f)
                 {
                     _lastBlockedLog = Time.unscaledTime;
@@ -132,6 +147,7 @@ namespace FireSafety
             progress01 = 0f;
             _igniteTime = Time.time;
             IsDeveloped = false;
+            _lockedSpraySeconds = 0f;
 
             if (!gameObject.activeSelf) gameObject.SetActive(true);
 
@@ -167,6 +183,7 @@ namespace FireSafety
             progress01 = 1f;
             _igniteTime = -1f;
             IsDeveloped = false;
+            _lockedSpraySeconds = 0f;
 
             // 第 50 轮：装饰火（FlameDecor_*）不在 particles 数组里，必须统一停掉自身与全部子粒子，
             // 否则主火血量归零后，周围几簇小火还会继续烧。
@@ -202,6 +219,7 @@ namespace FireSafety
             progress01 = 0f;
             _igniteTime = -1f;
             IsDeveloped = false;
+            _lockedSpraySeconds = 0f;
             startUnlit = true;
             ClearFlame();
         }
